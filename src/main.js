@@ -2,15 +2,13 @@
 import { SIM } from './config.js';
 import { step } from './physics.js';
 import { createBodies } from './presets.js';
-import { drawFrame, recordTrails } from './render.js';
+import { clearTrail, drawFrame, recordTrails } from './render.js';
 import {
     attachCanvasControls, buildPlanetControls, elements, readDisplayOptions, readSettings,
 } from './ui.js';
 
 const canvas = document.getElementById('simulation');
 const ctx = canvas.getContext('2d');
-canvas.width = 800;
-canvas.height = 600;
 
 const state = {
     bodies: [],
@@ -19,8 +17,30 @@ const state = {
     selectedBody: null,
 };
 
+// Canvas size in CSS pixels, plus the device pixel ratio for sharp drawing.
+const view = { width: 0, height: 0, dpr: 1 };
+
+// The canvas fills its CSS box; its backing store is sized in device pixels.
+// The camera shifts by half the size change so the view stays centred.
+function resize() {
+    const { width, height } = canvas.getBoundingClientRect();
+    state.camera.x += (width - view.width) / 2;
+    state.camera.y += (height - view.height) / 2;
+    view.width = width;
+    view.height = height;
+    view.dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * view.dpr);
+    canvas.height = Math.round(height * view.dpr);
+}
+
 function reset() {
-    state.bodies = createBodies(readSettings(), { width: canvas.width, height: canvas.height });
+    state.bodies = createBodies(readSettings());
+}
+
+function recolorPlanet(planetIndex, color) {
+    for (const body of state.bodies) {
+        if (body.planetIndex === planetIndex && !body.isBlackHole) body.color = color;
+    }
 }
 
 function animate() {
@@ -29,25 +49,35 @@ function animate() {
         recordTrails(state.bodies, options);
         state.bodies = step(state.bodies, SIM);
     }
-    drawFrame(ctx, state.bodies, state.camera, options);
+    drawFrame(ctx, state.bodies, state.camera, options, view);
     requestAnimationFrame(animate);
 }
 
-attachCanvasControls(canvas, state);
+const planetHandlers = { onReset: reset, onColor: recolorPlanet };
 
+// ResizeObserver misses a DPR-only change (moving to another monitor), so watch that too.
+function watchPixelRatio() {
+    matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+        .addEventListener('change', () => { resize(); watchPixelRatio(); }, { once: true });
+}
+
+new ResizeObserver(resize).observe(canvas);
+resize();
+watchPixelRatio();
+attachCanvasControls(canvas, state, { onBodyPicked: clearTrail });
+
+// Suns, planet count and black holes set initial conditions, so they restart the run.
+// Display options (tracers) are read each frame and don't.
 elements.suns.addEventListener('change', reset);
 elements.numPlanets.addEventListener('input', () => {
-    buildPlanetControls(reset);
+    buildPlanetControls(planetHandlers);
     reset();
 });
-// Known bug (Stage 1): display toggles shouldn't restart the simulation.
-elements.whiteTracers.addEventListener('change', reset);
-elements.horizontalTracers.addEventListener('change', reset);
 elements.blackHole.addEventListener('change', reset);
 elements.pause.addEventListener('click', () => {
     state.isPaused = !state.isPaused;
 });
 
-buildPlanetControls(reset);
+buildPlanetControls(planetHandlers);
 reset();
 animate();

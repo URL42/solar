@@ -2,14 +2,14 @@
 // (keyed by body) rather than on the physics objects.
 
 const TRAIL_LENGTH = { normal: 50, white: 200 };
-const HORIZONTAL_TRAIL_LENGTH = 500;
+const BLACK_HOLE_GLOW = '255, 150, 60'; // rgb, interim look until Stage 3
 
-const trails = new WeakMap(); // body -> { points: [{x, y}], xs: [x] }
+const trails = new WeakMap(); // body -> [{x, y}], oldest first
 
 function trailFor(body) {
     let t = trails.get(body);
     if (!t) {
-        t = { points: [], xs: [] };
+        t = [];
         trails.set(body, t);
     }
     return t;
@@ -20,36 +20,65 @@ export function recordTrails(bodies, options) {
     const maxLength = options.whiteTracers ? TRAIL_LENGTH.white : TRAIL_LENGTH.normal;
     for (const body of bodies) {
         const t = trailFor(body);
-        t.points.push({ x: body.position.x, y: body.position.y });
-        if (t.points.length > maxLength) t.points.shift();
-        t.xs.push(body.position.x);
-        if (t.xs.length > HORIZONTAL_TRAIL_LENGTH) t.xs.shift();
+        t.push({ x: body.position.x, y: body.position.y });
+        while (t.length > maxLength) t.shift();
     }
 }
 
-function drawBody(ctx, body, index, options) {
+export function clearTrail(body) {
+    trails.delete(body);
+}
+
+function trailColor(body, options) {
+    if (options.whiteTracers) return 'white';
+    if (body.isBlackHole) return `rgb(${BLACK_HOLE_GLOW})`;
+    return body.color;
+}
+
+// Draws the trail segment by segment, fading from transparent (oldest) to opaque.
+function drawTrail(ctx, body, options) {
     const t = trailFor(body);
-
-    if (t.points.length > 0) {
+    if (t.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = trailColor(body, options);
+    for (let i = 1; i < t.length; i++) {
+        ctx.globalAlpha = i / t.length;
         ctx.beginPath();
-        ctx.moveTo(t.points[0].x, t.points[0].y);
-        for (const pos of t.points) ctx.lineTo(pos.x, pos.y);
-        ctx.strokeStyle = options.whiteTracers ? 'white' : body.color;
+        ctx.moveTo(t[i - 1].x, t[i - 1].y);
+        ctx.lineTo(t[i].x, t[i].y);
         ctx.stroke();
     }
+    ctx.restore();
+}
 
-    if (options.horizontalTracers && t.xs.length > 0) {
-        ctx.beginPath();
-        const y = (index + 1) * 20;
-        ctx.moveTo(t.xs[0], y);
-        for (let i = 1; i < t.xs.length; i++) ctx.lineTo(t.xs[i], y);
-        ctx.strokeStyle = body.color;
-        ctx.stroke();
-    }
+// Interim black-hole look: warm halo, black disk, thin bright rim.
+function drawBlackHole(ctx, body) {
+    const { x, y } = body.position;
+    const r = body.radius;
+    const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 3);
+    halo.addColorStop(0, `rgba(${BLACK_HOLE_GLOW}, 0.7)`);
+    halo.addColorStop(1, `rgba(${BLACK_HOLE_GLOW}, 0)`);
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 3, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'black';
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${BLACK_HOLE_GLOW}, 0.9)`;
+    ctx.stroke();
+}
+
+function drawBody(ctx, body) {
+    if (body.isBlackHole) {
+        drawBlackHole(ctx, body);
+        return;
+    }
+    ctx.beginPath();
     ctx.arc(body.position.x, body.position.y, body.radius, 0, Math.PI * 2);
-    ctx.fillStyle = body.isBlackHole ? 'black' : body.color;
+    ctx.fillStyle = body.color;
     ctx.fill();
 }
 
@@ -57,9 +86,8 @@ function drawInformation(ctx, bodies) {
     ctx.font = '12px Arial';
     let y = 20;
     bodies.forEach((body, index) => {
-        if (body.isBlackHole) return;
-        ctx.fillStyle = body.color;
-        ctx.fillText(`Body ${index + 1}:`, 10, y);
+        ctx.fillStyle = body.isBlackHole ? `rgb(${BLACK_HOLE_GLOW})` : body.color;
+        ctx.fillText(`${body.name ?? `Body ${index + 1}`}:`, 10, y);
         ctx.fillStyle = 'white';
         ctx.fillText(`Mass: ${body.mass.toFixed(2)}`, 20, y + 15);
         ctx.fillText(`Vel: (${body.velocity.x.toFixed(2)}, ${body.velocity.y.toFixed(2)})`, 20, y + 30);
@@ -68,15 +96,18 @@ function drawInformation(ctx, bodies) {
     });
 }
 
-export function drawFrame(ctx, bodies, camera, options) {
-    const { width, height } = ctx.canvas;
-    ctx.fillStyle = options.whiteTracers ? 'rgba(0, 0, 0, 0.1)' : 'rgba(0, 0, 0, 0.2)';
-    ctx.fillRect(0, 0, width, height);
+// view: { width, height, dpr }; width/height in CSS pixels.
+export function drawFrame(ctx, bodies, camera, options, view) {
+    // Map CSS pixels to device pixels so drawing is sharp on high-DPI screens.
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.fillStyle = 'black';
+    ctx.fillRect(0, 0, view.width, view.height);
 
     ctx.save();
     ctx.translate(camera.x, camera.y);
     ctx.scale(camera.zoom, camera.zoom);
-    bodies.forEach((body, index) => drawBody(ctx, body, index, options));
+    for (const body of bodies) drawTrail(ctx, body, options);
+    for (const body of bodies) drawBody(ctx, body);
     ctx.restore();
 
     drawInformation(ctx, bodies);

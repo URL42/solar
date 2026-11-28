@@ -10,12 +10,13 @@ export const elements = {
     suns: $('bodies'),
     blackHole: $('blackHole'),
     whiteTracers: $('whiteTracers'),
-    horizontalTracers: $('horizontalTracers'),
     pause: $('pause'),
 };
 
-// Rebuilds the per-planet controls; onChange fires whenever any of them changes.
-export function buildPlanetControls(onChange) {
+// Rebuilds the per-planet controls.
+// onReset fires when a slider changes (they set initial conditions, so the run restarts);
+// onColor(planetIndex, color) fires on colour changes, which only affect drawing.
+export function buildPlanetControls({ onReset, onColor }) {
     const numPlanets = parseInt(elements.numPlanets.value);
     elements.numPlanetsValue.textContent = numPlanets;
     elements.planetControls.innerHTML = '';
@@ -47,7 +48,7 @@ export function buildPlanetControls(onChange) {
         `;
         elements.planetControls.appendChild(group);
 
-        $(`planetColor${i}`).addEventListener('input', onChange);
+        $(`planetColor${i}`).addEventListener('input', (e) => onColor(i - 1, e.target.value));
         for (const [sliderId, labelId] of [
             [`planetMass${i}`, `planetMassValue${i}`],
             [`proximity${i}`, `proximityValue${i}`],
@@ -55,7 +56,7 @@ export function buildPlanetControls(onChange) {
         ]) {
             $(sliderId).addEventListener('input', (e) => {
                 $(labelId).textContent = e.target.value;
-                onChange();
+                onReset();
             });
         }
     }
@@ -82,13 +83,13 @@ export function readSettings() {
 export function readDisplayOptions() {
     return {
         whiteTracers: elements.whiteTracers.checked,
-        horizontalTracers: elements.horizontalTracers.checked,
     };
 }
 
-// Pan (drag), zoom (wheel), and drag-a-body-while-paused.
+// Pan (drag), zoom (wheel, centred on the cursor), and drag-a-body-while-paused.
 // state: { bodies, camera, isPaused, selectedBody }, read live on each event.
-export function attachCanvasControls(canvas, state) {
+// onBodyPicked(body) fires when a body is picked up, so its old trail can be cleared.
+export function attachCanvasControls(canvas, state, { onBodyPicked }) {
     const mouse = { x: 0, y: 0, isDown: false };
     const toWorld = (e) => new Vector(
         (e.offsetX - state.camera.x) / state.camera.zoom,
@@ -105,6 +106,7 @@ export function attachCanvasControls(canvas, state) {
             for (const body of state.bodies) {
                 if (mousePos.subtract(body.position).magnitude < body.radius) {
                     state.selectedBody = body;
+                    onBodyPicked(body);
                     mouse.isDown = false; // don't pan the camera
                     return;
                 }
@@ -130,6 +132,10 @@ export function attachCanvasControls(canvas, state) {
 
     canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
-        state.camera.zoom *= e.deltaY > 0 ? 0.9 : 1.1;
+        // Scale the camera offset about the cursor so the point under it stays put.
+        const factor = e.deltaY > 0 ? 0.9 : 1.1;
+        state.camera.x = e.offsetX - (e.offsetX - state.camera.x) * factor;
+        state.camera.y = e.offsetY - (e.offsetY - state.camera.y) * factor;
+        state.camera.zoom *= factor;
     });
 }

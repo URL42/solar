@@ -73,9 +73,9 @@ test('merge conserves mass and momentum; heavier body survives', () => {
     assert.ok(Math.abs(p.x - p0.x) < 1e-12 && Math.abs(p.y - p0.y) < 1e-12);
 });
 
-// --- Known bugs, fixed in Stage 1. `todo` tests run but don't fail the suite. ---
+// --- Regression tests for bugs fixed in Stage 1 ---
 
-test('merging a black hole turns the survivor into one, with a black-hole radius', { todo: 'Stage 1: merge() recomputes radius before setting isBlackHole' }, () => {
+test('merging a black hole turns the survivor into one, with a black-hole radius', () => {
     const star = new Body(5000, new Vector(0, 0), new Vector(0, 0), 'yellow');
     const hole = new Body(100, new Vector(1, 0), new Vector(0, 0), 'black', true);
     resolveCollisions([star, hole]);
@@ -83,7 +83,7 @@ test('merging a black hole turns the survivor into one, with a black-hole radius
     assert.equal(star.radius, radiusFor(5100, true));
 });
 
-test('total mass is conserved when three bodies overlap at once', { todo: 'Stage 1: a body can be merged twice in one step' }, () => {
+test('total mass is conserved when three bodies overlap at once', () => {
     const bodies = [
         new Body(10, new Vector(0, 0), new Vector(0, 0)),
         new Body(5, new Vector(1, 0), new Vector(0, 0)),
@@ -93,6 +93,6 @@ test('total mass is conserved when three bodies overlap at once', { todo: 'Stage
     assert.equal(survivors.reduce((m, b) => m + b.mass, 0), 35);
 });
 
-test('a mass-1 body has a visible, collidable radius', { todo: 'Stage 1/2: radius is log(mass), so mass 1 gives 0' }, () => {
+test('a mass-1 body has a visible, collidable radius', () => {
     assert.ok(radiusFor(1, false) > 0);
 });

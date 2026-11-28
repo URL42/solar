@@ -19,16 +19,19 @@ npm run serve        # python3 -m http.server 8000, then open http://localhost:8
 npm test             # node --test: physics tests, no dependencies
 ```
 
-Tests marked `todo` are known bugs that are planned for a fix. See `docs/plans/`.
+Known bugs that aren't fixed yet can be recorded as `todo` tests: they run, but don't fail the suite.
 
 ## Controls
 
 - **Number of Suns:** 1 (fixed centre), 2 (binary pair) or 3 (figure-eight attempt)
 - **Planets:** 1–4, each with its own colour, mass, starting distance and starting speed
 - **Enable Black Hole:** makes each sun 10× heavier and draws it as a black hole
-- **Tracers:** longer white trails, or horizontal lines that plot each body's x-position
+- **White Tracer Lines:** longer white trails instead of short coloured ones
 - **Pause/Resume:** while paused, drag a body to move it
-- **Camera:** drag to pan, scroll to zoom
+- **Camera:** drag to pan, scroll to zoom around the cursor
+
+Changing a planet's colour or the tracer style takes effect immediately. Changing
+suns, black hole, planet count, mass, proximity or speed restarts the simulation.
 
 Bodies that touch merge into one, keeping their combined mass and momentum.
 

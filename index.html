@@ -9,7 +9,7 @@
 <body>
     <h1>Gravity Simulation</h1>
     <div id="main-container">
-        <canvas id="simulation"></canvas>
+        <div id="stage"><canvas id="simulation"></canvas></div>
         <div id="side-panel">
             <h2>Planet Controls</h2>
             <div class="control-group">
@@ -38,10 +38,6 @@
         <div class="control-group">
             <input type="checkbox" id="whiteTracers">
             <label for="whiteTracers">White Tracer Lines</label>
-        </div>
-        <div class="control-group">
-            <input type="checkbox" id="horizontalTracers">
-            <label for="horizontalTracers">Horizontal Tracer Lines</label>
         </div>
         <div class="control-group">
             <button id="pause">Pause/Resume</button>
