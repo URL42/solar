@@ -11,6 +11,7 @@ export const elements = {
     planetControls: $('planet-controls'),
     suns: $('bodies'),
     blackHole: $('blackHole'),
+    relativistic: $('relativistic'),
     whiteTracers: $('whiteTracers'),
     pause: $('pause'),
     timeSpeed: $('timeSpeed'),
@@ -75,6 +76,12 @@ export function buildPlanetControls({ onReset, onColor }) {
             });
         }
     }
+}
+
+// Relativistic mode only matters with black holes, so it's only on (and enabled) with them.
+export function readRelativistic() {
+    elements.relativistic.disabled = !elements.blackHole.checked;
+    return elements.blackHole.checked && elements.relativistic.checked;
 }
 
 export function readSettings() {

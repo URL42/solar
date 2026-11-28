@@ -9,4 +9,6 @@ export const SIM = Object.freeze({
     radiusScale: 0.585,     // physical radius = radiusScale · mass^(1/3); a 5000-mass sun is 10 px
     substepAccuracy: 0.01,  // η: substep ≤ η × the shortest pairwise dynamical time (error ∝ η²)
     maxSubsteps: 64,
+    c: 60,                  // speed of light: sets black-hole horizons r_s = 2GM/c² (8–14 px for the presets)
+    relativistic: false,    // Paczyński–Wiita gravity near black holes (toggled in the UI)
 });

@@ -6,7 +6,7 @@ import { createBodies } from './presets.js';
 import { clearTrail, drawFrame, recordTrails } from './render.js';
 import {
     attachCanvasControls, buildPlanetControls, elements, readDisplayOptions, readSettings,
-    readTimeSpeed, showDiagnostics,
+    readRelativistic, readTimeSpeed, showDiagnostics,
 } from './ui.js';
 
 const canvas = document.getElementById('simulation');
@@ -21,6 +21,7 @@ const state = {
     selectedBody: null,
     lastSubsteps: 1,
     baseline: { energy: 0, angular: 0 }, // conserved quantities to measure drift against
+    params: SIM, // SIM plus the run's relativistic setting
 };
 
 const clock = new Clock(SIM);
@@ -44,11 +45,17 @@ function resize() {
 // Drift is measured from here. Reset, merges and drags all change the true energy,
 // so they re-take the baseline; what remains is integrator error.
 function takeBaseline() {
-    state.baseline = { energy: totalEnergy(state.bodies), angular: totalAngularMomentum(state.bodies) };
+    state.baseline = {
+        energy: totalEnergy(state.bodies, state.params),
+        angular: totalAngularMomentum(state.bodies),
+    };
 }
 
+// Relativistic mode changes both the forces and the circular-orbit launch speeds,
+// so toggling it restarts the run like any other initial condition.
 function reset() {
-    state.bodies = createBodies(readSettings());
+    state.params = { ...SIM, relativistic: readRelativistic() };
+    state.bodies = createBodies(readSettings(), state.params);
     clock.reset();
     takeBaseline();
 }
@@ -63,7 +70,7 @@ function updateDiagnostics() {
     showDiagnostics({
         time: clock.time,
         substeps: state.lastSubsteps,
-        energy: totalEnergy(state.bodies),
+        energy: totalEnergy(state.bodies, state.params),
         energy0: state.baseline.energy,
         momentum: totalMomentum(state.bodies).magnitude,
         angular: totalAngularMomentum(state.bodies),
@@ -84,7 +91,7 @@ function animate(now) {
         for (let i = 0; i < steps; i++) {
             recordTrails(state.bodies, options);
             const before = state.bodies.length;
-            const result = step(state.bodies, SIM);
+            const result = step(state.bodies, state.params);
             state.bodies = result.bodies;
             state.lastSubsteps = result.substeps;
             if (state.bodies.length !== before) takeBaseline();
@@ -108,7 +115,8 @@ resize();
 watchPixelRatio();
 attachCanvasControls(canvas, state, { onBodyPicked: clearTrail, onBodyDropped: takeBaseline });
 
-// Suns, planet count and black holes set initial conditions, so they restart the run.
+// Suns, planet count, black holes and relativistic mode set initial conditions,
+// so they restart the run.
 // Display options (tracers) and time speed are read each frame and don't.
 elements.suns.addEventListener('change', reset);
 elements.numPlanets.addEventListener('input', () => {
@@ -116,6 +124,7 @@ elements.numPlanets.addEventListener('input', () => {
     reset();
 });
 elements.blackHole.addEventListener('change', reset);
+elements.relativistic.addEventListener('change', reset);
 elements.pause.addEventListener('click', () => {
     state.isPaused = !state.isPaused;
 });

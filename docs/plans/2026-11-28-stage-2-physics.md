@@ -155,3 +155,46 @@ The roadmap's Stage 2 is too big for one reviewable PR. Proposal:
   crash.** That's real physics: a planet orbiting a pair of suns is only stable
   beyond roughly 2–3× the distance between them. A stable two-sun system belongs
   to Stage 4's "Tatooine" preset.
+
+## 2b implementation notes (2026-11-28)
+
+- **One potential for both modes:** `Φ = −G·m₁·m₂ / √((r − r_s)² + ε²)`.
+  - With `r_s = 0` it's exactly the Plummer-softened Newtonian potential from 2a.
+    The 2a tests pass unchanged, and a test checks that relativistic mode leaves
+    pairs without a black hole bit-identical.
+  - With `r_s > 0` it's Paczyński–Wiita, softened the same way, so the force,
+    the energy calculation and the substep count all stay consistent.
+  - Inside the horizon the pull is cut to zero rather than reversed; the body is
+    absorbed there anyway.
+- **Pairs PW applies to:** only a black hole paired with an ordinary body. Pairs
+  of two black holes stay Newtonian, since PW models a light body near a single
+  hole.
+- **Absorption:** a body falls in when its *centre* crosses the hole's `r_s`.
+  Black-hole pairs merge when their horizons overlap. A black hole's radius is
+  now `r_s` (8.3–13.9 px for the presets), replacing the cube-root radius.
+- **Toggle:** "Relativistic" is enabled only when black holes are. It restarts
+  the run, because the circular-orbit launch speed changes to
+  `√(G·M·r) / (r − r_s)`.
+  - `r_s` there is a *single* hole's horizon, even with 2 or 3 holes, because the
+    force uses each hole's own `r_s`. Review caught the first version using the
+    combined-mass horizon. That launched planets 6–10% too fast at 200 px, and
+    flung a planet at 400 px out to about 37,000 px in the 3-hole case.
+- **Softening near the horizon:** the PW pull peaks about ε/√2 ≈ 1.4 px outside
+  `r_s` and fades to zero at it, so it fades over the last couple of pixels
+  *outside* the horizon too. Force and potential stay continuous, and an
+  infalling body carries enough momentum to cross.
+- **A heavy star meeting a light hole almost never merges**, because only the
+  hole's tiny `r_s` counts. The UI can't create that case (presets are all stars
+  or all holes); revisit if Stage 4 lets you place bodies freely.
+- **Measured, single hole (M = 50000, r_s = 13.9, ISCO = 41.7 px):**
+  - A circular orbit at 4 r_s is stable (4.00–4.08 r_s).
+  - An orbit 1% below circular speed at 2.5 r_s plunges in relativistic mode and
+    stays bound under Newtonian gravity.
+  - An orbit 3% below circular speed at 4 r_s plunges too: L² falls below the
+    6.75·G·M·r_s minimum that any circular orbit needs.
+  - With the PW code disabled, the 4 behaviour tests fail.
+- **Orbits within a few r_s are fast**, about 12 steps per orbit at 4 r_s, and run
+  at the 64-substep cap. Energy drift there is still 1e-6 to 1e-3.
+- **Visual note for Stage 3:** trail points are recorded once per step, so very
+  fast orbits near a hole draw as visible polygons. Sampling per substep or
+  interpolating would fix it.
