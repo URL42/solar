@@ -1,4 +1,4 @@
-// Pure simulation core: vectors, bodies, forces, collisions, diagnostics.
+// Pure simulation core: vectors, bodies, forces, integration, collisions, diagnostics.
 // No DOM access, so it runs in Node for the tests in tests/.
 import { SIM } from './config.js';
 
@@ -23,16 +23,12 @@ export class Vector {
     get magnitude() {
         return Math.sqrt(this.x ** 2 + this.y ** 2);
     }
-
-    get direction() {
-        return Math.atan2(this.y, this.x);
-    }
 }
 
-// log(mass) radius with a floor, so light bodies stay visible and can collide.
-export function radiusFor(mass, isBlackHole) {
-    const r = Math.max(Math.log(mass), SIM.minRadius);
-    return isBlackHole ? r * 2 : r;
+// Physical radius from constant density: volume ∝ mass, so radius ∝ mass^(1/3).
+// Used for collisions; render.js draws small bodies bigger so they stay visible.
+export function radiusFor(mass, params = SIM) {
+    return params.radiusScale * Math.cbrt(mass);
 }
 
 export class Body {
@@ -42,38 +38,65 @@ export class Body {
         this.velocity = velocity;
         this.color = color;
         this.isBlackHole = isBlackHole;
-        this.radius = radiusFor(mass, isBlackHole);
+        this.radius = radiusFor(mass);
+        this.acceleration = new Vector(0, 0); // filled in by computeAccelerations
     }
 
-    applyForce(force, dt = SIM.dt) {
-        const acceleration = force.multiply(1 / this.mass);
-        this.velocity = this.velocity.add(acceleration.multiply(dt));
-    }
-
-    // A simple inelastic collision: mass and momentum are conserved,
-    // the absorbing body keeps its position.
+    // Perfectly inelastic collision: mass, momentum and centre of mass are conserved.
     merge(other) {
         const newMass = this.mass + other.mass;
-        this.velocity = this.velocity.multiply(this.mass)
-            .add(other.velocity.multiply(other.mass))
-            .multiply(1 / newMass);
+        const wThis = this.mass / newMass;
+        const wOther = other.mass / newMass;
+        this.position = this.position.multiply(wThis).add(other.position.multiply(wOther));
+        this.velocity = this.velocity.multiply(wThis).add(other.velocity.multiply(wOther));
         this.mass = newMass;
         if (other.isBlackHole) {
             this.isBlackHole = true;
             this.color = 'black';
         }
-        this.radius = radiusFor(this.mass, this.isBlackHole);
+        this.radius = radiusFor(this.mass);
     }
 }
 
-// Force on body1 due to body2.
-export function gravitationalForce(body1, body2, params = SIM) {
-    const r = body2.position.subtract(body1.position);
-    let distance = r.magnitude;
-    if (distance < params.minDistance) distance = params.minDistance;
-    const forceMagnitude = (params.G * body1.mass * body2.mass) / (distance * distance);
-    const forceDirection = r.multiply(1 / distance);
-    return forceDirection.multiply(forceMagnitude);
+// Sets each body's acceleration from Plummer-softened gravity.
+// Each pair is visited once and gets equal and opposite forces, so momentum is exact.
+export function computeAccelerations(bodies, params = SIM) {
+    const n = bodies.length;
+    const ax = new Float64Array(n);
+    const ay = new Float64Array(n);
+    const eps2 = params.softening ** 2;
+    for (let i = 0; i < n; i++) {
+        const bi = bodies[i];
+        for (let j = i + 1; j < n; j++) {
+            const bj = bodies[j];
+            const dx = bj.position.x - bi.position.x;
+            const dy = bj.position.y - bi.position.y;
+            const r2 = dx * dx + dy * dy + eps2;
+            const s = params.G / (r2 * Math.sqrt(r2)); // G / (r² + ε²)^(3/2)
+            ax[i] += s * bj.mass * dx;
+            ay[i] += s * bj.mass * dy;
+            ax[j] -= s * bi.mass * dx;
+            ay[j] -= s * bi.mass * dy;
+        }
+    }
+    for (let i = 0; i < n; i++) bodies[i].acceleration = new Vector(ax[i], ay[i]);
+}
+
+// How many substeps the next step needs. The shortest pairwise dynamical time,
+// √(r³ / G(m₁+m₂)), sets the scale: wide orbits get 1, close passes get more.
+export function substepCount(bodies, params = SIM) {
+    let minTime = Infinity;
+    const eps2 = params.softening ** 2;
+    for (let i = 0; i < bodies.length; i++) {
+        for (let j = i + 1; j < bodies.length; j++) {
+            const d = bodies[i].position.subtract(bodies[j].position);
+            const r2 = d.x * d.x + d.y * d.y + eps2;
+            const t = Math.sqrt((r2 * Math.sqrt(r2)) / (params.G * (bodies[i].mass + bodies[j].mass)));
+            if (t < minTime) minTime = t;
+        }
+    }
+    const n = Math.ceil(params.dt / (params.substepAccuracy * minTime));
+    return Math.min(Math.max(n, 1), params.maxSubsteps);
 }
 
 // Merges touching bodies (the heavier absorbs the lighter) and returns the survivors.
@@ -100,32 +123,34 @@ export function resolveCollisions(bodies) {
     return bodies.filter(body => !removed.has(body));
 }
 
-export function applyGravity(bodies, params = SIM) {
-    for (let i = 0; i < bodies.length; i++) {
-        for (let j = 0; j < bodies.length; j++) {
-            if (i !== j) {
-                bodies[i].applyForce(gravitationalForce(bodies[i], bodies[j], params), params.dt);
-            }
-        }
+// One leapfrog (kick-drift-kick) substep of length h, then collisions.
+function substep(bodies, h, params) {
+    for (const b of bodies) {
+        b.velocity = b.velocity.add(b.acceleration.multiply(h / 2));
+        b.position = b.position.add(b.velocity.multiply(h));
     }
-}
-
-export function drift(bodies, dt = SIM.dt) {
-    for (const body of bodies) {
-        body.position = body.position.add(body.velocity.multiply(dt));
+    computeAccelerations(bodies, params);
+    for (const b of bodies) {
+        b.velocity = b.velocity.add(b.acceleration.multiply(h / 2));
     }
-}
-
-// One simulation step: collisions, then velocity update from gravity, then position
-// update (semi-implicit Euler). Returns the surviving bodies.
-export function step(bodies, params = SIM) {
     const survivors = resolveCollisions(bodies);
-    applyGravity(survivors, params);
-    drift(survivors, params.dt);
+    if (survivors.length !== bodies.length) computeAccelerations(survivors, params);
     return survivors;
 }
 
-// --- Diagnostics: conserved quantities, for tests now and an on-screen panel later ---
+// One step of length params.dt, split into adaptive substeps. Returns the surviving
+// bodies and how many substeps were used (shown in the diagnostics panel).
+export function step(bodies, params = SIM) {
+    // Recompute first: bodies may be new, merged or dragged since the last step.
+    computeAccelerations(bodies, params);
+    const n = substepCount(bodies, params);
+    const h = params.dt / n;
+    let survivors = bodies;
+    for (let k = 0; k < n; k++) survivors = substep(survivors, h, params);
+    return { bodies: survivors, substeps: n };
+}
+
+// --- Diagnostics: conserved quantities, for tests and the on-screen panel ---
 
 export function totalMomentum(bodies) {
     let p = new Vector(0, 0);
@@ -142,17 +167,31 @@ export function totalAngularMomentum(bodies) {
     return L;
 }
 
-// Kinetic plus potential energy, using the same distance clamp as the force.
+// Kinetic plus potential energy. The potential −G·m₁·m₂ / √(r² + ε²) is the one
+// the softened force derives from, so in the absence of merges this is conserved.
 export function totalEnergy(bodies, params = SIM) {
     let kinetic = 0;
     let potential = 0;
+    const eps2 = params.softening ** 2;
     for (let i = 0; i < bodies.length; i++) {
         const b = bodies[i];
         kinetic += 0.5 * b.mass * (b.velocity.x ** 2 + b.velocity.y ** 2);
         for (let j = i + 1; j < bodies.length; j++) {
-            const d = Math.max(b.position.subtract(bodies[j].position).magnitude, params.minDistance);
-            potential -= (params.G * b.mass * bodies[j].mass) / d;
+            const d = b.position.subtract(bodies[j].position);
+            potential -= (params.G * b.mass * bodies[j].mass) / Math.sqrt(d.x * d.x + d.y * d.y + eps2);
         }
     }
     return kinetic + potential;
+}
+
+export function centreOfMass(bodies) {
+    let m = 0;
+    let p = new Vector(0, 0);
+    let v = new Vector(0, 0);
+    for (const b of bodies) {
+        m += b.mass;
+        p = p.add(b.position.multiply(b.mass));
+        v = v.add(b.velocity.multiply(b.mass));
+    }
+    return { mass: m, position: p.multiply(1 / m), velocity: v.multiply(1 / m) };
 }

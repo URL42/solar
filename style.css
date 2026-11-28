@@ -51,6 +51,17 @@ canvas {
     margin-bottom: 15px;
 }
 
+#diagnostics {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: left;
+}
+
+#diagnostics .drift {
+    color: #777;
+}
+
 #controls {
     display: flex;
     flex-wrap: wrap;

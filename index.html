@@ -11,6 +11,8 @@
     <div id="main-container">
         <div id="stage"><canvas id="simulation"></canvas></div>
         <div id="side-panel">
+            <h2>Diagnostics</h2>
+            <div id="diagnostics" title="Drift is measured since the last reset, merge or drag, so it shows integrator error only"></div>
             <h2>Planet Controls</h2>
             <div class="control-group">
                 <label for="numPlanets">Number of Planets:</label>
@@ -38,6 +40,11 @@
         <div class="control-group">
             <input type="checkbox" id="whiteTracers">
             <label for="whiteTracers">White Tracer Lines</label>
+        </div>
+        <div class="control-group">
+            <label for="timeSpeed">Time speed:</label>
+            <input type="range" id="timeSpeed" min="-1" max="1" value="0" step="0.01">
+            <span id="timeSpeedValue">1.0×</span>
         </div>
         <div class="control-group">
             <button id="pause">Pause/Resume</button>

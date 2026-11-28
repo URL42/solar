@@ -1,21 +1,29 @@
 // Entry point: owns the simulation state and the animation loop, wires UI to it.
+import { Clock } from './clock.js';
 import { SIM } from './config.js';
-import { step } from './physics.js';
+import { step, totalAngularMomentum, totalEnergy, totalMomentum } from './physics.js';
 import { createBodies } from './presets.js';
 import { clearTrail, drawFrame, recordTrails } from './render.js';
 import {
     attachCanvasControls, buildPlanetControls, elements, readDisplayOptions, readSettings,
+    readTimeSpeed, showDiagnostics,
 } from './ui.js';
 
 const canvas = document.getElementById('simulation');
 const ctx = canvas.getContext('2d');
+
+const DIAGNOSTICS_EVERY = 10; // frames between diagnostics updates (DOM writes are slow)
 
 const state = {
     bodies: [],
     camera: { x: 0, y: 0, zoom: 1 },
     isPaused: false,
     selectedBody: null,
+    lastSubsteps: 1,
+    baseline: { energy: 0, angular: 0 }, // conserved quantities to measure drift against
 };
+
+const clock = new Clock(SIM);
 
 // Canvas size in CSS pixels, plus the device pixel ratio for sharp drawing.
 const view = { width: 0, height: 0, dpr: 1 };
@@ -33,8 +41,16 @@ function resize() {
     canvas.height = Math.round(height * view.dpr);
 }
 
+// Drift is measured from here. Reset, merges and drags all change the true energy,
+// so they re-take the baseline; what remains is integrator error.
+function takeBaseline() {
+    state.baseline = { energy: totalEnergy(state.bodies), angular: totalAngularMomentum(state.bodies) };
+}
+
 function reset() {
     state.bodies = createBodies(readSettings());
+    clock.reset();
+    takeBaseline();
 }
 
 function recolorPlanet(planetIndex, color) {
@@ -43,13 +59,39 @@ function recolorPlanet(planetIndex, color) {
     }
 }
 
-function animate() {
+function updateDiagnostics() {
+    showDiagnostics({
+        time: clock.time,
+        substeps: state.lastSubsteps,
+        energy: totalEnergy(state.bodies),
+        energy0: state.baseline.energy,
+        momentum: totalMomentum(state.bodies).magnitude,
+        angular: totalAngularMomentum(state.bodies),
+        angular0: state.baseline.angular,
+    });
+}
+
+let lastTime = null;
+let frame = 0;
+function animate(now) {
+    const elapsed = lastTime === null ? 0 : (now - lastTime) / 1000;
+    lastTime = now;
     const options = readDisplayOptions();
+    clock.speed = readTimeSpeed();
+
     if (!state.isPaused) {
-        recordTrails(state.bodies, options);
-        state.bodies = step(state.bodies, SIM);
+        const steps = clock.advance(elapsed);
+        for (let i = 0; i < steps; i++) {
+            recordTrails(state.bodies, options);
+            const before = state.bodies.length;
+            const result = step(state.bodies, SIM);
+            state.bodies = result.bodies;
+            state.lastSubsteps = result.substeps;
+            if (state.bodies.length !== before) takeBaseline();
+        }
     }
     drawFrame(ctx, state.bodies, state.camera, options, view);
+    if (frame++ % DIAGNOSTICS_EVERY === 0) updateDiagnostics();
     requestAnimationFrame(animate);
 }
 
@@ -64,10 +106,10 @@ function watchPixelRatio() {
 new ResizeObserver(resize).observe(canvas);
 resize();
 watchPixelRatio();
-attachCanvasControls(canvas, state, { onBodyPicked: clearTrail });
+attachCanvasControls(canvas, state, { onBodyPicked: clearTrail, onBodyDropped: takeBaseline });
 
 // Suns, planet count and black holes set initial conditions, so they restart the run.
-// Display options (tracers) are read each frame and don't.
+// Display options (tracers) and time speed are read each frame and don't.
 elements.suns.addEventListener('change', reset);
 elements.numPlanets.addEventListener('input', () => {
     buildPlanetControls(planetHandlers);
@@ -80,4 +122,4 @@ elements.pause.addEventListener('click', () => {
 
 buildPlanetControls(planetHandlers);
 reset();
-animate();
+requestAnimationFrame(animate);

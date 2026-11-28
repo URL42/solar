@@ -1,8 +1,12 @@
 // Simulation units live here so physics, presets and tests agree on them.
-// Units are "pixels", "mass units" and "steps"; one step is one frame for now.
+// Units are "pixels", "mass units" and "steps"; at 1x speed, 60 steps run per real second.
 export const SIM = Object.freeze({
-    G: 0.5,           // gravitational constant
-    dt: 1,            // timestep per step
-    minDistance: 10,  // distances below this are clamped when computing force
-    minRadius: 2,     // smallest body radius (interim until Stage 2's density-based radius)
+    G: 0.5,                 // gravitational constant
+    dt: 1,                  // length of one step
+    stepsPerSecond: 60,     // steps per real second at 1x speed
+    maxStepsPerFrame: 240,  // cap so a stalled tab doesn't trigger a huge catch-up
+    softening: 2,           // Plummer softening length (px): force uses r² + ε²
+    radiusScale: 0.585,     // physical radius = radiusScale · mass^(1/3); a 5000-mass sun is 10 px
+    substepAccuracy: 0.01,  // η: substep ≤ η × the shortest pairwise dynamical time (error ∝ η²)
+    maxSubsteps: 64,
 });
