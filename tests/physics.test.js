@@ -109,12 +109,13 @@ test('merge conserves mass, momentum and centre of mass; heavier body survives',
     assert.ok(heavy.position.subtract(before.position).magnitude < 1e-12, 'survivor should sit at the centre of mass');
 });
 
-test('merging a black hole turns the survivor into one', () => {
+test('merging a black hole turns the survivor into one, with a horizon radius', () => {
+    // A light hole (r_s ≈ 0.028) whose horizon the heavier star's centre has crossed.
     const star = new Body(5000, new Vector(0, 0), new Vector(0, 0), 'yellow');
-    const hole = new Body(100, new Vector(1, 0), new Vector(0, 0), 'black', true);
-    resolveCollisions([star, hole]);
+    const hole = new Body(100, new Vector(0.01, 0), new Vector(0, 0), 'black', true);
+    assert.deepEqual(resolveCollisions([star, hole]), [star]);
     assert.equal(star.isBlackHole, true);
-    assert.equal(star.radius, radiusFor(5100));
+    assert.equal(star.radius, radiusFor(5100, true));
 });
 
 test('total mass is conserved when three bodies overlap at once', () => {

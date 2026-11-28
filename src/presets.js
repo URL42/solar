@@ -1,6 +1,6 @@
 // Builds the initial bodies from the current settings.
 import { SIM } from './config.js';
-import { Body, Vector, centreOfMass } from './physics.js';
+import { Body, Vector, centreOfMass, radiusFor } from './physics.js';
 
 const SUN_MASS = { 1: 5000, 2: 4000, 3: 3000 };
 const BLACK_HOLE_FACTOR = 10; // black holes are 10x more massive than the sun they replace
@@ -57,11 +57,16 @@ export function createBodies(settings, params = SIM) {
 
     // Planets orbit the suns' combined mass, treated as a point at the origin.
     // For one sun that's exact; for binaries it's an approximation.
+    // Circular speed for Φ = −GMm/(r − r_s) is √(G·M·r) / (r − r_s); with r_s = 0
+    // (Newtonian) that's the familiar √(G·M / r). r_s is each hole's OWN horizon,
+    // because that's what the force uses per pair: far out, the total pull is
+    // Σ G·m / (r − r_s)² = G·M / (r − r_s)², with r_s for a single hole of mass m.
     const sunMass = m * numSuns;
+    const rs = params.relativistic && blackHole ? radiusFor(m, true, params) : 0;
     const bodies = [...suns];
     planets.forEach((p, idx) => {
         const angle = idx * (2 * Math.PI / planets.length);
-        const speed = p.shape * Math.sqrt((G * sunMass) / p.proximity);
+        const speed = (p.shape * Math.sqrt(G * sunMass * p.proximity)) / (p.proximity - rs);
         const position = new Vector(p.proximity * Math.cos(angle), p.proximity * Math.sin(angle));
         const velocity = new Vector(-speed * Math.sin(angle), speed * Math.cos(angle));
         const planet = new Body(p.mass, position, velocity, p.color);

@@ -25,11 +25,31 @@ export class Vector {
     }
 }
 
-// Physical radius from constant density: volume ∝ mass, so radius ∝ mass^(1/3).
-// Used for collisions; render.js draws small bodies bigger so they stay visible.
-export function radiusFor(mass, params = SIM) {
+// Physical radius, used for collisions; render.js draws small bodies bigger so they
+// stay visible. Ordinary bodies have constant density, so radius ∝ mass^(1/3).
+// A black hole's radius is its event horizon, the Schwarzschild radius 2GM/c².
+export function radiusFor(mass, isBlackHole = false, params = SIM) {
+    if (isBlackHole) return (2 * params.G * mass) / params.c ** 2;
     return params.radiusScale * Math.cbrt(mass);
 }
+
+// Horizon radius r_s used in the Paczyński–Wiita potential for a pair, or 0 for plain
+// Newtonian gravity. Applies only in relativistic mode, and only to a black hole paired
+// with an ordinary body (PW models a light body near one hole; hole–hole pairs stay
+// Newtonian).
+function pairHorizon(a, b, params) {
+    if (!params.relativistic || a.isBlackHole === b.isBlackHole) return 0;
+    return a.isBlackHole ? a.radius : b.radius;
+}
+
+// The one potential everything derives from:  Φ = −G·m₁·m₂ / √((r − r_s)² + ε²)
+// r_s = 0 gives Plummer-softened Newtonian gravity; r_s > 0 gives Paczyński–Wiita
+// (−GMm / (r − r_s)), softened the same way. Inside the horizon the pull is cut to
+// zero rather than reversing; the body is absorbed there anyway. Because of the
+// softening, the PW pull peaks about ε/√2 outside the horizon and fades to zero at
+// it. Force and potential stay continuous, and an infalling body carries enough
+// momentum to cross.
+const effectiveDistance = (r, rs) => Math.max(r - rs, 0);
 
 export class Body {
     constructor(mass, position, velocity, color = 'white', isBlackHole = false) {
@@ -38,7 +58,7 @@ export class Body {
         this.velocity = velocity;
         this.color = color;
         this.isBlackHole = isBlackHole;
-        this.radius = radiusFor(mass);
+        this.radius = radiusFor(mass, isBlackHole);
         this.acceleration = new Vector(0, 0); // filled in by computeAccelerations
     }
 
@@ -54,12 +74,13 @@ export class Body {
             this.isBlackHole = true;
             this.color = 'black';
         }
-        this.radius = radiusFor(this.mass);
+        this.radius = radiusFor(this.mass, this.isBlackHole);
     }
 }
 
-// Sets each body's acceleration from Plummer-softened gravity.
-// Each pair is visited once and gets equal and opposite forces, so momentum is exact.
+// Sets each body's acceleration from the softened potential above (−dΦ/dr along the
+// line between the pair). Each pair is visited once and gets equal and opposite
+// forces, so momentum is exact.
 export function computeAccelerations(bodies, params = SIM) {
     const n = bodies.length;
     const ax = new Float64Array(n);
@@ -71,8 +92,12 @@ export function computeAccelerations(bodies, params = SIM) {
             const bj = bodies[j];
             const dx = bj.position.x - bi.position.x;
             const dy = bj.position.y - bi.position.y;
-            const r2 = dx * dx + dy * dy + eps2;
-            const s = params.G / (r2 * Math.sqrt(r2)); // G / (r² + ε²)^(3/2)
+            const r = Math.sqrt(dx * dx + dy * dy);
+            if (r === 0) continue; // coincident: no defined direction, and they merge next
+            const x = effectiveDistance(r, pairHorizon(bi, bj, params));
+            const q2 = x * x + eps2;
+            // |F| / (m_i·m_j) = G·x / (x² + ε²)^(3/2); divide by r to scale (dx, dy) to a unit vector.
+            const s = (params.G * x) / (q2 * Math.sqrt(q2) * r);
             ax[i] += s * bj.mass * dx;
             ay[i] += s * bj.mass * dy;
             ax[j] -= s * bi.mass * dx;
@@ -83,20 +108,30 @@ export function computeAccelerations(bodies, params = SIM) {
 }
 
 // How many substeps the next step needs. The shortest pairwise dynamical time,
-// √(r³ / G(m₁+m₂)), sets the scale: wide orbits get 1, close passes get more.
+// √(q³ / G(m₁+m₂)) with q² = (r − r_s)² + ε², sets the scale: wide orbits get 1,
+// close passes (and orbits near a horizon in relativistic mode) get more.
 export function substepCount(bodies, params = SIM) {
     let minTime = Infinity;
     const eps2 = params.softening ** 2;
     for (let i = 0; i < bodies.length; i++) {
         for (let j = i + 1; j < bodies.length; j++) {
-            const d = bodies[i].position.subtract(bodies[j].position);
-            const r2 = d.x * d.x + d.y * d.y + eps2;
-            const t = Math.sqrt((r2 * Math.sqrt(r2)) / (params.G * (bodies[i].mass + bodies[j].mass)));
+            const x = effectiveDistance(bodies[i].position.subtract(bodies[j].position).magnitude,
+                pairHorizon(bodies[i], bodies[j], params));
+            const q2 = x * x + eps2;
+            const t = Math.sqrt((q2 * Math.sqrt(q2)) / (params.G * (bodies[i].mass + bodies[j].mass)));
             if (t < minTime) minTime = t;
         }
     }
     const n = Math.ceil(params.dt / (params.substepAccuracy * minTime));
     return Math.min(Math.max(n, 1), params.maxSubsteps);
+}
+
+// Distance at which two bodies merge. Ordinary bodies merge when their surfaces touch;
+// a body falls into a black hole when its centre crosses the horizon.
+function contactDistance(a, b) {
+    if (a.isBlackHole && !b.isBlackHole) return a.radius;
+    if (b.isBlackHole && !a.isBlackHole) return b.radius;
+    return a.radius + b.radius;
 }
 
 // Merges touching bodies (the heavier absorbs the lighter) and returns the survivors.
@@ -109,7 +144,7 @@ export function resolveCollisions(bodies) {
             const body2 = bodies[j];
             if (removed.has(body1) || removed.has(body2)) continue;
             const distance = body1.position.subtract(body2.position).magnitude;
-            if (distance < body1.radius + body2.radius) {
+            if (distance < contactDistance(body1, body2)) {
                 if (body1.mass > body2.mass) {
                     body1.merge(body2);
                     removed.add(body2);
@@ -167,8 +202,8 @@ export function totalAngularMomentum(bodies) {
     return L;
 }
 
-// Kinetic plus potential energy. The potential −G·m₁·m₂ / √(r² + ε²) is the one
-// the softened force derives from, so in the absence of merges this is conserved.
+// Kinetic plus potential energy, using the same potential Φ the force derives from,
+// so in the absence of merges this is conserved.
 export function totalEnergy(bodies, params = SIM) {
     let kinetic = 0;
     let potential = 0;
@@ -177,8 +212,9 @@ export function totalEnergy(bodies, params = SIM) {
         const b = bodies[i];
         kinetic += 0.5 * b.mass * (b.velocity.x ** 2 + b.velocity.y ** 2);
         for (let j = i + 1; j < bodies.length; j++) {
-            const d = b.position.subtract(bodies[j].position);
-            potential -= (params.G * b.mass * bodies[j].mass) / Math.sqrt(d.x * d.x + d.y * d.y + eps2);
+            const x = effectiveDistance(b.position.subtract(bodies[j].position).magnitude,
+                pairHorizon(b, bodies[j], params));
+            potential -= (params.G * b.mass * bodies[j].mass) / Math.sqrt(x * x + eps2);
         }
     }
     return kinetic + potential;

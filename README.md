@@ -27,15 +27,18 @@ Known bugs that aren't fixed yet can be recorded as `todo` tests: they run, but 
 - **Planets:** 1–4, each with its own colour, mass, starting distance and orbit shape
   (launch speed as a multiple of circular-orbit speed: 1 = circle, below or above 1 =
   ellipse, about 1.41 or more = escape)
-- **Enable Black Hole:** makes each sun 10× heavier and draws it as a black hole
+- **Enable Black Hole:** makes each sun 10× heavier and turns it into a black hole. Its
+  size is its event horizon, and anything whose centre crosses that is swallowed.
+- **Relativistic** (with black holes): Paczyński–Wiita gravity near the holes. Orbits
+  closer than 3 horizon radii are unstable, and slow orbits plunge.
 - **White Tracer Lines:** longer white trails instead of short coloured ones
 - **Time speed:** 0.1×–10×; the simulation runs at the same rate on any display
 - **Pause/Resume:** while paused, drag a body to move it
 - **Camera:** drag to pan, scroll to zoom around the cursor
 
 Changing a planet's colour, the tracer style or the time speed takes effect
-immediately. Changing suns, black hole, planet count, mass, proximity or orbit shape
-restarts the simulation.
+immediately. Changing suns, black hole, relativistic, planet count, mass, proximity or
+orbit shape restarts the simulation.
 
 The **Diagnostics** panel shows total energy, momentum and angular momentum, plus how
 far each has drifted since the last reset, merge or drag. Merges and drags change the
@@ -49,13 +52,17 @@ real totals, so the drift shown is the integrator's error alone.
 - Bodies have constant density (radius ∝ mass^(1/3)) and are drawn at a minimum size
   so small planets stay visible.
 - Collisions are perfectly inelastic: mass, momentum and centre of mass are conserved.
+- Black holes have an event horizon `r_s = 2GM/c²`, with c = 60 so horizons are visible
+  at this scale. Relativistic mode uses the Paczyński–Wiita potential `−GMm/(r − r_s)`,
+  which reproduces the innermost stable circular orbit at 3 r_s.
 - Each preset starts in its centre-of-mass frame, with speeds derived from its masses
   (circular binary, the Chenciner–Montgomery figure-eight, circular planet orbits).
 
 ## Files
 
 - `index.html`, `style.css`: page layout, controls and styling
-- `src/config.js`: simulation constants (G, timestep, softening, radius scale, substep accuracy)
+- `src/config.js`: simulation constants (G, timestep, softening, radius scale, substep accuracy,
+  speed of light)
 - `src/clock.js`: turns real time into fixed simulation steps
 - `src/physics.js`: pure simulation core (vectors, bodies, forces, collisions,
   conserved quantities), with no DOM access
