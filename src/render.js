@@ -1,10 +1,11 @@
 // Frame drawing: background, trails, black holes, stars and planets.
 import { SHADOW, drawBlackHole } from './blackhole-render.js';
-import { drawStar } from './star-render.js';
+import { bodyColor, drawStar } from './star-render.js';
 import { drawEffects } from './effects.js';
 import { drawArrows, drawPotential, drawSpacetimeGrid } from './overlays.js';
 import { drawStarfield } from './starfield.js';
 import { drawTrails } from './trails.js';
+import { applyCamera, framePoint, visibleBounds } from './camera.js';
 
 const MIN_SCREEN_RADIUS = 2.5; // px on screen, at any zoom
 const MAX_AIM_ARROW_PX = 160;  // same cap as the velocity overlay
@@ -44,8 +45,11 @@ function drawSelection(ctx, body, zoom) {
 // The throw being aimed: the predicted path as a dashed line that fades with time
 // (ending in a small cross if the body would hit something), the would-be body as a
 // translucent ghost, and its launch velocity as a line from it.
-function drawAim(ctx, aim, zoom) {
-    const { body, points, end } = aim;
+function drawAim(ctx, aim, zoom, frame) {
+    const { body } = aim;
+    // Predicted points carry their time, so the rotating frame can show its own path.
+    const points = frame ? aim.points.map((p) => framePoint(frame, { vx: 0, vy: 0, ...p })) : aim.points;
+    const { end } = aim;
     ctx.save();
     ctx.lineWidth = 1.5 / zoom;
     ctx.setLineDash([6 / zoom, 5 / zoom]);
@@ -113,10 +117,11 @@ function drawParticles(ctx, particles, camera, view) {
     const size = 1.6 / zoom;
     const half = size / 2;
     // Visible world rectangle, padded by a particle.
-    const x0 = -camera.x / zoom - size;
-    const y0 = -camera.y / zoom - size;
-    const x1 = (view.width - camera.x) / zoom + size;
-    const y1 = (view.height - camera.y) / zoom + size;
+    const box = visibleBounds(camera, view);
+    const x0 = box.x0 - size;
+    const y0 = box.y0 - size;
+    const x1 = box.x1 + size;
+    const y1 = box.y1 + size;
     if (order.length < n) {
         order = new Int32Array(particles.capacity);
         keys = new Uint16Array(particles.capacity);
@@ -149,16 +154,36 @@ function drawParticles(ctx, particles, camera, view) {
     ctx.restore();
 }
 
-// scene: { bodies, particles, camera, time, relativistic, skyBelow, selected, aim }
+// The sensitivity ghost: a copy of the system nudged by a millionth, drawn as faint
+// trails and hollow rings, so chaos shows as the two copies drifting apart.
+function drawGhost(ctx, ghost, options, time, frame, zoom) {
+    drawTrails(ctx, ghost, { ...options, alpha: 0.45 }, time, frame);
+    ctx.save();
+    ctx.lineWidth = 1.2 / zoom;
+    ctx.globalAlpha = 0.7;
+    for (const b of ghost) {
+        ctx.strokeStyle = b.isBlackHole ? 'rgb(255, 150, 60)' : bodyColor(b);
+        ctx.beginPath();
+        ctx.arc(b.position.x, b.position.y, drawnRadius(b, zoom) + 2 / zoom, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+// scene: { bodies, particles, camera, time, params, skyBelow, selected, aim, frame, ghost }
 //   time: simulation time in steps, which drives trails and black-hole disks.
 //   relativistic: whether the run uses Paczyński–Wiita gravity (sets disk orbital speed).
 //   skyBelow: the lensed WebGL sky is drawn underneath, so leave the background clear.
 //   selected: the body to ring, or null.
 //   particles: the Particles store (particles.js), or null.
+//   params: the run's simulation parameters (relativistic mode, softening).
+//   frame: the rotating frame ({ omega, pivot, time }), or null.
+//   ghost: the sensitivity ghost's bodies, or null.
 //   aim: the throw being aimed ({ body, points, end }), or null.
 // view: { width, height, dpr }; width/height in CSS pixels.
 export function drawFrame(ctx, scene, options, view) {
-    const { bodies, particles, camera, time, relativistic, skyBelow, selected, aim } = scene;
+    const { bodies, particles, camera, time, params, skyBelow, selected, aim, frame, ghost } = scene;
+    const relativistic = params.relativistic;
     // Map CSS pixels to device pixels so drawing is sharp on high-DPI screens.
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     if (skyBelow) {
@@ -169,13 +194,13 @@ export function drawFrame(ctx, scene, options, view) {
         if (options.starfield) drawStarfield(ctx, camera, view);
     }
     const overlays = options.overlays;
-    drawPotential(ctx, bodies, camera, view, relativistic, { heatmap: overlays.potential, contours: overlays.potential });
+    drawPotential(ctx, bodies, camera, view, params, { heatmap: overlays.potential, contours: overlays.potential });
 
     ctx.save();
-    ctx.translate(camera.x, camera.y);
-    ctx.scale(camera.zoom, camera.zoom);
+    applyCamera(ctx, camera);
     if (overlays.grid) drawSpacetimeGrid(ctx, bodies, camera, view);
-    drawTrails(ctx, bodies, options, time);
+    if (ghost) drawGhost(ctx, ghost, options, time, frame, camera.zoom);
+    drawTrails(ctx, bodies, options, time, frame);
     drawEffects(ctx, camera.zoom, 'under', bodies);
     // Before black holes, so a hole's shadow hides particles between its horizon and
     // the shadow's edge (no light comes back out from there).
@@ -186,6 +211,6 @@ export function drawFrame(ctx, scene, options, view) {
     drawEffects(ctx, camera.zoom, 'over', bodies);
     drawArrows(ctx, bodies, camera.zoom, overlays);
     if (selected) drawSelection(ctx, selected, camera.zoom);
-    if (aim) drawAim(ctx, aim, camera.zoom);
+    if (aim) drawAim(ctx, aim, camera.zoom, frame);
     ctx.restore();
 }

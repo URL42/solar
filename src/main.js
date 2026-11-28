@@ -2,9 +2,12 @@
 import { Clock } from './clock.js';
 import { SIM } from './config.js';
 import {
-    Vector, computeAccelerations, orbitalElements, radiusFor, step, totalAngularMomentum, totalEnergy, totalMomentum,
+    Vector, centreOfMass, cloneBodies, computeAccelerations, orbitalElements, radiusFor, step, totalAngularMomentum,
+    totalEnergy, totalMomentum,
 } from './physics.js';
 import { createBodies, makeThrownBody } from './presets.js';
+import { SCENARIOS, buildScenario } from './scenarios.js';
+import { placeAt } from './camera.js';
 import { predictPath } from './predict.js';
 import { Particles, sprayDebris } from './particles.js';
 import { drawFrame } from './render.js';
@@ -14,8 +17,9 @@ import { clearEffects, detectMerges } from './effects.js';
 import { createSky } from './sky.js';
 import {
     attachCanvasControls, attachHudSelect, attachInspector, attachKeyboard, buildPlanetControls, elements,
-    readDisplayOptions, readRelativistic, readSettings, readThrowKind, readTidal, readTimeSpeed, setLensingSupported,
-    showDiagnostics, showDirection, showHud, showInspector, showPaused, showThrowMode, showTime,
+    readDisplayOptions, readFrame, readGhost, readRelativistic, readSettings, readThrowKind, readTidal,
+    readTimeSpeed, setLensingSupported, setTimeSpeed, showDiagnostics, showDirection, showFrame, showHud, showInspector, showPaused,
+    showScenario, showThrowMode, showTime,
 } from './ui.js';
 
 const canvas = document.getElementById('simulation');
@@ -29,7 +33,11 @@ const READOUTS_EVERY = 10; // frames between HUD/diagnostics updates (DOM writes
 const state = {
     bodies: [],
     particles: new Particles(), // massless: debris, shredded planets
-    camera: { x: 0, y: 0, zoom: 1 },
+    // angle and pivot are only non-zero in the rotating frame (see camera.js).
+    camera: { x: 0, y: 0, zoom: 1, angle: 0, pivot: { x: 0, y: 0 } },
+    scenario: 'custom',
+    frame: null,     // rotating frame: { a, b, omega, t0 } (the pair it turns with), or null
+    ghost: null,     // sensitivity ghost: { bodies, history, particles }, or null
     isPaused: false,
     dragging: null,  // body being dragged (while paused)
     selected: null,  // body shown in the inspector
@@ -43,7 +51,7 @@ const state = {
     substepHistory: [],
     lastSubsteps: 1,
     baseline: { energy: 0, angular: 0 }, // conserved quantities to measure drift against
-    params: SIM, // SIM plus the run's relativistic setting
+    params: SIM, // SIM plus the run's settings (relativistic mode, a scenario's overrides)
 };
 
 const clock = new Clock(SIM);
@@ -84,11 +92,20 @@ function takeBaseline() {
 function reset() {
     const byName = (body) => (body ? state.bodies.find((b) => b.name === body.name) ?? null : null);
     const previousSelected = state.selected;
-    const previousFollowing = state.following;
-    state.params = { ...SIM, relativistic: readRelativistic() };
-    state.bodies = createBodies(readSettings(), state.params);
-    computeAccelerations(state.bodies, state.params); // so arrows show before the first step
+    let previousFollowing = state.following;
     state.particles.clear();
+    if (state.scenario === 'custom') {
+        state.params = { ...SIM, relativistic: readRelativistic() };
+        state.bodies = createBodies(readSettings(), state.params);
+    } else {
+        const built = buildScenario(state.scenario, { ...SIM, relativistic: false });
+        state.params = built.params;
+        state.bodies = built.bodies;
+        for (const p of built.particles) state.particles.add(p.x, p.y, p.vx, p.vy, p.color);
+        const s = SCENARIOS[state.scenario];
+        if (s.follow) previousFollowing = { name: s.follow };
+    }
+    computeAccelerations(state.bodies, state.params); // so arrows show before the first step
     debrisSeed = 0; // the same run sprays the same debris
     clock.reset();
     showDirection(false);
@@ -97,7 +114,118 @@ function reset() {
     takeBaseline();
     state.selected = byName(previousSelected);
     state.following = byName(previousFollowing);
+    setFrame(readFrame());
+    seedGhost();
     updateReadouts();
+}
+
+// --- Scenarios ---
+
+// Picking a scenario builds it, sets its frame and tidal switch, and fits it on screen.
+function chooseScenario(id) {
+    state.scenario = id;
+    showScenario(id);
+    if (id !== 'custom') {
+        const s = SCENARIOS[id];
+        showFrame(s.frame ?? 'inertial');
+        if (s.tidal) elements.tidal.checked = true;
+        setTimeSpeed(s.timeSpeed ?? 1);
+        state.selected = null;
+        state.following = null;
+        state.camera.zoom = Math.min(view.width, view.height) / (2 * s.extent);
+    } else {
+        showFrame('inertial');
+        // Zoomed out on small screens so the default 200 px orbits fit (1 on desktop).
+        state.camera.zoom = Math.min(1, Math.min(view.width, view.height) / 520);
+    }
+    state.camera.angle = 0;
+    state.camera.x = view.width / 2;
+    state.camera.y = view.height / 2;
+    reset();
+}
+
+// A custom setting changed: back to the custom system it describes.
+function customChanged() {
+    if (state.scenario !== 'custom') {
+        state.scenario = 'custom';
+        showScenario('custom');
+    }
+    reset();
+}
+
+// --- Rotating frame ---
+
+// Rotating: the view turns at the angular speed of the two heaviest bodies (measured
+// now), about their barycentre, so they hold still on screen. Inertial: no rotation.
+function setFrame(mode) {
+    state.frame = null;
+    state.camera.angle = 0;
+    if (mode !== 'rotating') return;
+    const [a, b] = [...state.bodies].sort((p, q) => q.mass - p.mass);
+    if (!b) { showFrame('inertial'); return; }
+    const rx = b.position.x - a.position.x;
+    const ry = b.position.y - a.position.y;
+    const vx = b.velocity.x - a.velocity.x;
+    const vy = b.velocity.y - a.velocity.y;
+    // Ω = (r × v) / |r|², the pair's current angular speed (signed).
+    state.frame = { a, b, omega: (rx * vy - ry * vx) / (rx * rx + ry * ry), t0: clock.time };
+    updateFrame();
+}
+
+// Each frame: the pivot follows the pair's barycentre, and the angle grows as Ω·t.
+function updateFrame() {
+    const f = state.frame;
+    if (!f) return;
+    if (!state.bodies.includes(f.a) || !state.bodies.includes(f.b)) {
+        // The pair merged (or one was deleted): nothing left to turn with.
+        showFrame('inertial');
+        setFrame('inertial');
+        return;
+    }
+    state.camera.pivot = centreOfMass([f.a, f.b]).position;
+    state.camera.angle = f.omega * (clock.time - f.t0);
+}
+
+const frameInfo = () => (state.frame ? { omega: state.frame.omega, pivot: state.camera.pivot, time: clock.time } : null);
+
+// --- Sensitivity ghost ---
+
+// A copy of the system with the first body nudged by a millionth of the system's size.
+// Re-seeded whenever the real system is changed by hand; merges don't re-seed it (the
+// ghost has its own merges, and may not have merged yet).
+function seedGhost() {
+    if (!readGhost() || !state.bodies.length) { state.ghost = null; return; }
+    const bodies = [...cloneBodies(state.bodies).values()];
+    const com = centreOfMass(bodies).position;
+    const size = Math.max(...bodies.map((b) => b.position.subtract(com).magnitude), 1);
+    bodies[0].position = bodies[0].position.add(new Vector(size * 1e-6, 0));
+    computeAccelerations(bodies, state.params);
+    const scratch = new Particles(); // only so tidal disruption happens in the ghost too
+    state.ghost = { bodies, history: [], particles: scratch };
+}
+
+function stepGhost(params) {
+    const g = state.ghost;
+    if (!g) return;
+    g.particles.tidal = state.particles.tidal;
+    const result = step(g.bodies, params, params.dt < 0 ? g.history.pop() : undefined, g.particles);
+    if (params.dt > 0) {
+        g.history.push(result.substeps);
+        if (g.history.length > MAX_HISTORY) g.history.splice(0, MAX_HISTORY / 2);
+    }
+    g.particles.count = 0;
+    g.bodies = result.bodies;
+}
+
+// The largest distance between a body and its ghost (matched by name).
+function ghostSeparation() {
+    if (!state.ghost) return null;
+    let worst = 0;
+    for (const g of state.ghost.bodies) {
+        const b = state.bodies.find((x) => x.name === g.name);
+        if (b) worst = Math.max(worst, b.position.subtract(g.position).magnitude);
+    }
+    return worst;
 }
 
 // --- Time controls ---
@@ -123,6 +251,10 @@ function runSteps(steps) {
     const frameStart = clock.time - steps * dt;
     for (let i = 0; i < steps; i++) {
         recordTrails(state.bodies, frameStart + i * dt);
+        if (state.ghost) {
+            recordTrails(state.ghost.bodies, frameStart + i * dt);
+            stepGhost(params);
+        }
         // Masses before the step, so merges (a survivor gaining mass) can be found.
         const before = state.bodies.map((body) => ({ body, mass: body.mass }));
         const history = state.substepHistory;
@@ -191,15 +323,32 @@ function throwBody() {
     throwCount++;
     const body = state.aim.body;
     state.aim = null;
+    if (state.frame) {
+        // The drag set the velocity relative to the rotating frame: add the frame's own
+        // motion at that point (Ω × r) to get the real one.
+        const r = body.position.subtract(state.camera.pivot);
+        body.velocity = body.velocity.add(new Vector(-state.frame.omega * r.y, state.frame.omega * r.x));
+    }
     state.bodies = [...state.bodies, body];
     computeAccelerations(state.bodies, state.params);
     takeBaseline();
+    seedGhost();
     updateReadouts();
 }
 
 function predictAim() {
     const params = { ...state.params, dt: state.params.dt * clock.direction };
-    Object.assign(state.aim, predictPath(state.bodies, state.aim.body, params, { tidal: state.particles.tidal }));
+    // In the rotating frame, the preview starts from the velocity the throw will have.
+    const thrown = state.aim.body;
+    let saved = null;
+    if (state.frame) {
+        saved = thrown.velocity;
+        const r = thrown.position.subtract(state.camera.pivot);
+        thrown.velocity = saved.add(new Vector(-state.frame.omega * r.y, state.frame.omega * r.x));
+    }
+    Object.assign(state.aim, predictPath(state.bodies, thrown, params, { tidal: state.particles.tidal }));
+    if (saved) thrown.velocity = saved;
+    for (const p of state.aim.points) p.t += clock.time; // offsets → absolute times
 }
 
 // --- Selection, inspector, follow ---
@@ -231,6 +380,7 @@ function editSelected({ mass, speed, heading }) {
     }
     computeAccelerations(state.bodies, state.params);
     takeBaseline();
+    seedGhost();
     updateReadouts();
 }
 
@@ -243,6 +393,7 @@ function deleteSelected() {
     clearTrail(body);
     computeAccelerations(state.bodies, state.params);
     takeBaseline();
+    seedGhost();
     updateReadouts();
 }
 
@@ -271,6 +422,7 @@ function updateReadouts() {
         angular: totalAngularMomentum(state.bodies),
         angular0: state.baseline.angular,
         particles: state.particles.count,
+        ghost: ghostSeparation(),
     });
 }
 
@@ -296,12 +448,12 @@ function animate(now) {
         // clock.time already includes this frame's steps; each is recorded at its own time.
         runSteps(clock.advance(elapsed));
     }
+    updateFrame();
     if (state.aim) predictAim();
     // Not while dragging: the drag places the body under the pointer using the camera,
     // so re-centring on it each frame would make it run away from the pointer.
     if (state.following && !state.dragging) {
-        state.camera.x = view.width / 2 - state.following.position.x * state.camera.zoom;
-        state.camera.y = view.height / 2 - state.following.position.y * state.camera.zoom;
+        placeAt(state.camera, state.following.position.x, state.following.position.y, view.width / 2, view.height / 2);
     }
     const skyBelow = Boolean(sky?.usable() && options.starfield && options.lensing);
     if (skyBelow) sky.draw(state.bodies, state.camera, view);
@@ -311,16 +463,18 @@ function animate(now) {
         particles: state.particles,
         camera: state.camera,
         time: clock.time,
-        relativistic: state.params.relativistic,
+        params: state.params,
         skyBelow,
         selected: state.selected,
         aim: state.aim,
+        frame: frameInfo(),
+        ghost: state.ghost?.bodies ?? null,
     }, options, view);
     if (frame++ % READOUTS_EVERY === 0) updateReadouts();
     requestAnimationFrame(animate);
 }
 
-const planetHandlers = { onReset: reset, onColor: recolorPlanet };
+const planetHandlers = { onReset: customChanged, onColor: recolorPlanet };
 
 // ResizeObserver misses a DPR-only change (moving to another monitor), so watch that too.
 function watchPixelRatio() {
@@ -331,12 +485,10 @@ function watchPixelRatio() {
 new ResizeObserver(resize).observe(canvas);
 resize();
 watchPixelRatio();
-// Start zoomed out on small screens so the default 200 px orbits fit (zoom 1 on desktop).
-state.camera.zoom = Math.min(1, Math.min(view.width, view.height) / 520);
 attachCanvasControls(canvas, state, {
     onSelect: select,
     onBodyPicked: clearTrail,
-    onBodyDropped: takeBaseline,
+    onBodyDropped: () => { takeBaseline(); seedGhost(); },
     onPan: () => {
         if (state.following) { state.following = null; updateReadouts(); }
     },
@@ -349,13 +501,17 @@ attachInspector({ onEdit: editSelected, onClose: () => select(null), onFollow: t
 // Suns, planet count, black holes and relativistic mode set initial conditions,
 // so they restart the run.
 // Display options (starfield, trails) and time speed are read each frame and don't.
-elements.suns.addEventListener('change', reset);
+// Changing one while a scenario runs switches back to Custom.
+elements.suns.addEventListener('change', customChanged);
 elements.numPlanets.addEventListener('change', () => {
     buildPlanetControls(planetHandlers);
-    reset();
+    customChanged();
 });
-elements.blackHole.addEventListener('change', reset);
-elements.relativistic.addEventListener('change', reset);
+elements.blackHole.addEventListener('change', customChanged);
+elements.relativistic.addEventListener('change', customChanged);
+elements.scenario.addEventListener('change', () => chooseScenario(elements.scenario.value));
+elements.frame.addEventListener('change', () => setFrame(readFrame()));
+elements.ghost.addEventListener('change', seedGhost);
 elements.pause.addEventListener('click', togglePause);
 elements.reset.addEventListener('click', reset);
 elements.direction.addEventListener('click', reverse);
@@ -377,5 +533,5 @@ attachKeyboard({
 });
 
 buildPlanetControls(planetHandlers);
-reset();
+chooseScenario('custom');
 requestAnimationFrame(animate);

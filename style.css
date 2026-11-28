@@ -477,6 +477,28 @@ details[open] > summary::after {
     font-size: 12px;
 }
 
+/* Scenario menu */
+.select {
+    width: 100%;
+    margin-top: 6px;
+    padding: 6px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.3);
+    color: var(--text);
+    font: inherit;
+}
+
+.select optgroup {
+    color: var(--muted);
+}
+
+/* While a scenario other than Custom runs, the custom settings are dimmed (they still
+   work: changing one switches back to Custom). */
+.inactive {
+    opacity: 0.45;
+}
+
 /* Segmented control: radios hidden, labels look like buttons. */
 .segmented {
     position: relative; /* contains the hidden radios */

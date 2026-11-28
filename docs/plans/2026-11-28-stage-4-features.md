@@ -282,3 +282,66 @@ caption will say so.
   - The throw preview reuses one scratch particle store.
   - The debris seed resets with the run.
   - A planet shredded in this substep can't shred another.
+
+## 4d implementation notes (2026-11-28)
+
+- **Every substep count now uses closest approach.** The count is based on each
+  pair's closest approach during the step, predicted from straight-line motion,
+  rather than the separation at the step's start. The three-body tests showed
+  encounters peaking mid-step and blowing up the butterfly orbit. This applies to
+  every scene, not just the presets.
+- **Exact three-body presets:** softening 0.01, η = 0.003, no collisions, and
+  `adaptive` substeps.
+  - In adaptive mode each substep's length is re-chosen from the current state,
+    using the shorter of the dynamical and crossing times. Exact reverse replay
+    doesn't apply in this mode.
+  - Closure after one period: figure-eight 0.17, butterfly 0.34, moth 0.05 and
+    yin-yang 0.07 units. All are out of a scale of 100. With fixed per-step
+    substeps the butterfly missed by 3.4, and earlier it blew up.
+- **Pythagorean:** energy is conserved to ~2e-4. It reaches the textbook ending,
+  where masses 4 and 5 form a binary and mass 3 escapes.
+  - The ending is sensitive. With ε = 0.003 it comes out differently, and the
+    caption says so and suggests the ghost.
+  - The ghost separation stays around 1e-4 for 5 s, then jumps to 3 and then to
+    hundreds.
+- **Šuvakov–Dmitrašinović orbits:** five-digit initial conditions for butterfly I,
+  moth I and yin-yang I(a). Yin-yang I(b) also closes, but it's left out to keep
+  the menu short.
+- **Galaxy collision:** the plan's parabolic pass sent both galaxies off screen
+  within ~2 s. It's now a bound eccentric orbit (apocentre 640, pericentre 120),
+  so they keep coming back. Particles use softening 6 and at least 4 substeps.
+- **Trojans:** the swarm has ±1% radial and ±6° angular spread. With ±3% the swarm
+  centre wandered 22° from L4 in 10 orbits, because many particles were on wide
+  tadpole or horseshoe orbits.
+- **Rotating frame:**
+  - `camera.js` holds the one transform that drawing, input, the heatmap, the grid,
+    particle culling and the lensing holes all go through.
+  - Trails and the throw preview are re-rotated per recorded time (`framePoint`),
+    including the rotating-frame velocity, so the Hermite curves stay smooth.
+  - The starfield isn't rotated.
+  - Velocity arrows still show inertial velocity.
+  - The plan said turning Rotating off clears trails. It doesn't need to, because
+    trails are stored inertial.
+  - A throw in the rotating frame sets the velocity relative to that frame.
+- **Earth–Moon:** the plan said the Moon's orbit should be visible. At real mass
+  ratios the Moon's Hill sphere is only ~4 px at this scale, so Earth is heavier
+  relative to the Sun (60 vs 5000), and the caption says so.
+- **Measured:** every scenario holds 60 fps in headless Chrome, including the galaxy
+  collision with 7k–8k particles.
+- **Tidal disruption scenario:** the planned parabolic plunge shredded the planet
+  22 steps in, and the debris left the screen within a second (pericentre speed
+  ~40 per step). It's now an eccentric orbit (pericentre 30, apocentre 370) opening
+  at 0.3× speed. The stream wraps round the hole, and the caption notes that real
+  disruptions are usually parabolic.
+- **Review fixes:**
+  - The Relativistic switch moved into the dimmed custom settings, and changing it
+    switches to Custom. It was silently ignored inside scenarios.
+  - The Scenario menu always starts at Custom (`autocomplete="off"`), since
+    browsers restore a script-filled `<select>` unreliably. 4e's links restore
+    setups instead.
+  - Black-hole feeding and tidal disruption run at least 4 substeps, so their
+    particle streams are resolved.
+  - Choosing Custom returns to the inertial frame.
+  - The ghost's substep history is trimmed like the main one.
+  - `adaptiveStep` warns if it hits its substep cap.
+  - The substep-symmetry test now checks a non-circular, approaching orbit.

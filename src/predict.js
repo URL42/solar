@@ -19,17 +19,19 @@ export function predictPath(bodies, thrown, params, { maxSteps = 600, budgetMs =
     let system = [...copies.values()];
     const scratch = tidal ? SCRATCH : null; // only to detect disruption
     const me = copies.get(thrown);
-    const points = [{ x: me.position.x, y: me.position.y }];
+    // Each point carries its simulation time offset t (steps from now, signed by the
+    // direction of time), for the rotating frame; the caller adds the current time.
+    const points = [{ x: me.position.x, y: me.position.y, t: 0 }];
     const deadline = now() + budgetMs;
     for (let i = 0; i < maxSteps; i++) {
         system = step(system, params, undefined, scratch).bodies;
         if (scratch) scratch.count = 0; // only needed to see disruptions; keep the palette
         if (!system.includes(me)) {
             // Absorbed this step: its last position is where it hit.
-            points.push({ x: me.position.x, y: me.position.y });
+            points.push({ x: me.position.x, y: me.position.y, t: (i + 1) * params.dt });
             return { points, end: 'merged' };
         }
-        points.push({ x: me.position.x, y: me.position.y });
+        points.push({ x: me.position.x, y: me.position.y, t: (i + 1) * params.dt });
         if (i % 4 === 3 && now() > deadline) return { points, end: 'budget' };
     }
     return { points, end: 'steps' };

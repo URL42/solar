@@ -3,6 +3,7 @@
 // using the thin-lens equation for point masses. Falls back (returns null) without WebGL2.
 import { SHADOW } from './blackhole-render.js';
 import { LAYERS, buildTile, layerPlacement } from './starfield.js';
+import { worldToScreen } from './camera.js';
 
 const MAX_HOLES = 8;
 // Einstein radius as a multiple of the shadow radius. The true value depends on the
@@ -147,8 +148,9 @@ export function createSky(canvas) {
             let n = 0;
             for (const b of bodies) {
                 if (!b.isBlackHole || n === MAX_HOLES) continue;
-                holeData[n * 3] = camera.x + b.position.x * camera.zoom;
-                holeData[n * 3 + 1] = camera.y + b.position.y * camera.zoom;
+                const at = worldToScreen(camera, b.position.x, b.position.y);
+                holeData[n * 3] = at.x;
+                holeData[n * 3 + 1] = at.y;
                 holeData[n * 3 + 2] = EINSTEIN_PER_SHADOW * SHADOW * b.radius * camera.zoom;
                 n++;
             }
