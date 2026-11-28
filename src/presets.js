@@ -83,3 +83,29 @@ export function createBodies(settings, params = SIM) {
     }
     return bodies;
 }
+
+// --- Thrown bodies (slingshot) ---
+
+// Labels differ from the preset names ("Sun", "Planet n", "Black hole n"), so a thrown
+// body never shares a name with one a later reset creates.
+export const THROW_KINDS = {
+    moon: { label: 'Moon', mass: 1 },
+    planet: { label: 'New planet', mass: 10 },
+    star: { label: 'New star', mass: 3000, isStar: true },
+    hole: { label: 'New hole', mass: 20000, isBlackHole: true },
+};
+const THROW_COLORS = ['#8fd3ff', '#ffb36b', '#b4f28f', '#f59ad8', '#ffe07a', '#c3a6ff'];
+// A new body of the given kind, named "<Kind> n" with the first n not already taken
+// (names identify bodies across resets, so they must be unique). colorIndex picks
+// from the palette (the caller counts throws, so cancelled aims don't skip colours).
+export function makeThrownBody(kind, position, velocity, existing = [], colorIndex = 0) {
+    const spec = THROW_KINDS[kind];
+    const color = spec.isBlackHole ? 'black' : THROW_COLORS[colorIndex % THROW_COLORS.length];
+    const body = new Body(spec.mass, position, velocity, color, Boolean(spec.isBlackHole));
+    body.isStar = Boolean(spec.isStar);
+    const taken = new Set(existing.map((b) => b.name));
+    let n = 1;
+    while (taken.has(`${spec.label} ${n}`)) n++;
+    body.name = `${spec.label} ${n}`;
+    return body;
+}

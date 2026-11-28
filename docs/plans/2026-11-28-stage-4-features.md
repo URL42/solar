@@ -218,3 +218,29 @@ caption will say so.
   - A pinch that only zooms no longer stops following.
   - A rejected value in the inspector (mass ≤ 0, negative speed) is replaced by
     the body's actual value.
+
+## 4b implementation notes (2026-11-28)
+
+- **The preview** is `predictPath()` in `src/predict.js`. It runs the real `step()`
+  on copies (`cloneBodies()`) and is recomputed every frame while you aim.
+  - The rest of the system keeps moving during the aim, so the path is always
+    current.
+  - Each run stops at 600 steps, at a 4 ms budget (checked every 4 steps), or when
+    the thrown body is absorbed. If absorbed, the path ends in a cross.
+  - Measured: with 8 bodies, the full 600 steps take about 1.3 ms. With 12 bodies,
+    the budget trims the run to about 490 steps.
+  - For 4c, particles must stay out of the clone.
+- **Speed:** the launch speed is the drag in screen px × 0.03, so 100 px is about
+  a circular orbit at 200. It's capped at 30.
+- **Thrown bodies** are named "Moon n", "New planet n", "New star n" and "New hole n".
+  Those names never clash with names a reset creates, since selection is restored
+  by name.
+- **Review fixes:**
+  - In Throw mode, pressing on a body selects or drags it. Throws start only on
+    empty space.
+  - Escape cancels an aim in progress. It backs out one level at a time: aim, then
+    Throw mode, then the selection.
+  - Colours advance only on a real throw.
+  - The ghost body stays under the press point if the camera moves.
+  - Dashes keep an even rhythm across fade chunks.
+  - The launch arrow is capped like the velocity overlay.

@@ -4,15 +4,16 @@ import { SIM } from './config.js';
 import {
     Vector, computeAccelerations, orbitalElements, radiusFor, step, totalAngularMomentum, totalEnergy, totalMomentum,
 } from './physics.js';
-import { createBodies } from './presets.js';
+import { createBodies, makeThrownBody } from './presets.js';
+import { predictPath } from './predict.js';
 import { drawFrame } from './render.js';
 import { clearAllTrails, clearTrail, recordTrails } from './trails.js';
 import { clearEffects, detectMerges } from './effects.js';
 import { createSky } from './sky.js';
 import {
     attachCanvasControls, attachHudSelect, attachInspector, attachKeyboard, buildPlanetControls, elements,
-    readDisplayOptions, readRelativistic, readSettings, readTimeSpeed, setLensingSupported, showDiagnostics,
-    showDirection, showHud, showInspector, showPaused, showTime,
+    readDisplayOptions, readRelativistic, readSettings, readThrowKind, readTimeSpeed, setLensingSupported,
+    showDiagnostics, showDirection, showHud, showInspector, showPaused, showThrowMode, showTime,
 } from './ui.js';
 
 const canvas = document.getElementById('simulation');
@@ -31,6 +32,8 @@ const state = {
     selected: null,  // body shown in the inspector
     following: null, // body the camera keeps centred
     stepRequested: false,
+    throwMode: false,
+    aim: null,       // { body, points, end } while aiming a throw: the would-be body and its predicted path
     // Substep count of each forwards step, newest last. Reverse playback replays them
     // so it retraces the path exactly (see step() in physics.js). Anything that
     // changes the state by hand (reset, drag, edit, delete, merge) clears it.
@@ -147,6 +150,44 @@ function successor(body) {
     return best;
 }
 
+// --- Throwing (slingshot) ---
+
+function toggleThrowMode() {
+    state.throwMode = !state.throwMode;
+    showThrowMode(state.throwMode);
+}
+
+// Called while aiming (null cancels). The predicted path is recomputed every frame in
+// animate(), since the rest of the system keeps moving while you aim.
+function setAim(aim) {
+    if (!aim) { state.aim = null; return; }
+    if (state.aim) {
+        state.aim.body.position = aim.position;
+        state.aim.body.velocity = aim.velocity;
+    } else {
+        const body = makeThrownBody(readThrowKind(), aim.position, aim.velocity, state.bodies, throwCount);
+        state.aim = { body, points: [], end: 'steps' };
+    }
+}
+
+let throwCount = 0; // for cycling thrown bodies' colours
+
+function throwBody() {
+    if (!state.aim) return; // cancelled (e.g. Escape) while aiming
+    throwCount++;
+    const body = state.aim.body;
+    state.aim = null;
+    state.bodies = [...state.bodies, body];
+    computeAccelerations(state.bodies, state.params);
+    takeBaseline();
+    updateReadouts();
+}
+
+function predictAim() {
+    const params = { ...state.params, dt: state.params.dt * clock.direction };
+    Object.assign(state.aim, predictPath(state.bodies, state.aim.body, params));
+}
+
 // --- Selection, inspector, follow ---
 
 function select(body) {
@@ -239,6 +280,7 @@ function animate(now) {
         // clock.time already includes this frame's steps; each is recorded at its own time.
         runSteps(clock.advance(elapsed));
     }
+    if (state.aim) predictAim();
     // Not while dragging: the drag places the body under the pointer using the camera,
     // so re-centring on it each frame would make it run away from the pointer.
     if (state.following && !state.dragging) {
@@ -255,6 +297,7 @@ function animate(now) {
         relativistic: state.params.relativistic,
         skyBelow,
         selected: state.selected,
+        aim: state.aim,
     }, options, view);
     if (frame++ % READOUTS_EVERY === 0) updateReadouts();
     requestAnimationFrame(animate);
@@ -280,6 +323,8 @@ attachCanvasControls(canvas, state, {
     onPan: () => {
         if (state.following) { state.following = null; updateReadouts(); }
     },
+    onAim: setAim,
+    onThrow: throwBody,
 });
 attachHudSelect(select);
 attachInspector({ onEdit: editSelected, onClose: () => select(null), onFollow: toggleFollow, onDelete: deleteSelected });
@@ -298,13 +343,20 @@ elements.pause.addEventListener('click', togglePause);
 elements.reset.addEventListener('click', reset);
 elements.direction.addEventListener('click', reverse);
 elements.stepOnce.addEventListener('click', stepOnce);
+elements.throw.addEventListener('click', toggleThrowMode);
 attachKeyboard({
     onTogglePause: togglePause,
     onReset: reset,
     onStep: stepOnce,
     onReverse: reverse,
     onFollow: toggleFollow,
-    onEscape: () => select(null),
+    // Escape backs out one level: a throw being aimed, then throw mode, then the selection.
+    onEscape: () => {
+        if (state.aim) state.aim = null;
+        else if (state.throwMode) toggleThrowMode();
+        else select(null);
+    },
+    onThrowMode: toggleThrowMode,
 });
 
 buildPlanetControls(planetHandlers);

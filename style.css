@@ -56,6 +56,10 @@ body {
     touch-action: none;
 }
 
+#simulation.throwing {
+    cursor: crosshair;
+}
+
 /* Transparent, so the lensed sky underneath shows through when it's active. */
 #simulation {
     background: transparent;
@@ -295,7 +299,8 @@ details[open] > summary::after {
     border-color: rgba(255, 90, 90, 0.4);
 }
 
-#direction[aria-pressed="true"] {
+#direction[aria-pressed="true"],
+#throw[aria-pressed="true"] {
     background: var(--accent-soft);
     color: var(--accent);
 }

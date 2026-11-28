@@ -40,6 +40,7 @@ The canvas fills the window, with panels floating over it:
   - Reverse: runs time backwards, and orbits retrace their paths. Merges stay merged.
   - Pause/play.
   - Step once.
+  - Throw mode (see Canvas).
   - Reset.
   - Time speed, 0.1×–10×. The simulation runs at the same rate on any display.
   - Simulation time.
@@ -79,12 +80,22 @@ The canvas fills the window, with panels floating over it:
   - Scroll or pinch to zoom.
   - Click a body to select it.
   - While paused, drag a body to move it.
+  - **Throw** a new body: turn on Throw mode (`T`, or the play-bar button), or hold
+    Shift, then drag.
+    - The body appears where you press and leaves in the direction you drag. The
+      further you drag, the faster it goes.
+    - While you aim, a dashed line shows its predicted path, about 10 s ahead. The
+      line ends in a cross if the body would hit something.
+    - The prediction runs the real physics on a copy of the system, so it's exact
+      unless something else changes before you let go.
+    - Choose Moon, Planet, Star or Black hole under **Controls → Throw**.
 - **Keyboard:**
   - `Space` pause/play
   - `.` step once
   - `,` reverse
   - `R` reset
   - `[` / `]` slower/faster
+  - `T` throw mode
   - `F` follow the selected body
   - `Esc` deselect
 
@@ -124,7 +135,8 @@ restarts the simulation.
 - `src/clock.js`: turns real time into fixed simulation steps
 - `src/physics.js`: pure simulation core (vectors, bodies, forces, collisions,
   conserved quantities), with no DOM access
-- `src/presets.js`: builds the starting bodies from the settings
+- `src/presets.js`: builds the starting bodies from the settings, and thrown bodies
+- `src/predict.js`: predicted path for a body being thrown
 - `src/render.js`: frame drawing (background, trails, bodies)
 - `src/trails.js`: trail recording and smooth (Hermite) trail drawing
 - `src/overlays.js`: velocity/acceleration arrows, potential heatmap and contours, spacetime grid
