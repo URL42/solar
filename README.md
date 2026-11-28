@@ -23,26 +23,33 @@ Known bugs that aren't fixed yet can be recorded as `todo` tests: they run, but 
 
 ## Controls
 
-- **Number of Suns:** 1, 2 (circular binary) or 3 (the figure-eight three-body orbit)
-- **Planets:** 1–4, each with its own colour, mass, starting distance and orbit shape
-  (launch speed as a multiple of circular-orbit speed: 1 = circle, below or above 1 =
-  ellipse, about 1.41 or more = escape)
-- **Enable Black Hole:** makes each sun 10× heavier and turns it into a black hole. Its
-  size is its event horizon, and anything whose centre crosses that is swallowed.
-- **Relativistic** (with black holes): Paczyński–Wiita gravity near the holes. Orbits
-  closer than 3 horizon radii are unstable, and slow orbits plunge.
-- **White Tracer Lines:** longer white trails instead of short coloured ones
-- **Time speed:** 0.1×–10×; the simulation runs at the same rate on any display
-- **Pause/Resume:** while paused, drag a body to move it
-- **Camera:** drag to pan, scroll to zoom around the cursor
+The canvas fills the window, with panels floating over it:
 
-Changing a planet's colour, the tracer style or the time speed takes effect
-immediately. Changing suns, black hole, relativistic, planet count, mass, proximity or
-orbit shape restarts the simulation.
+- **Bodies** (top left): each body's name, mass `m`, speed `v`, and distance `r` from
+  the centre of mass. Narrow screens show names only.
+- **Physics** (bottom left, collapsible; hidden on screens narrower than 1000 px): total energy, angular momentum and momentum,
+  with how far each has drifted since the last reset, merge or drag. Merges and drags
+  change the real totals, so the drift shown is the integrator's error alone.
+- **Play bar** (bottom centre): pause/play, reset, time speed (0.1×–10×; the simulation
+  runs at the same rate on any display), and simulation time.
+- **Controls** (right; below 1000 px wide, a bottom sheet above the play bar, starting collapsed):
+  - **Scene:**
+    - **Suns:** 1, 2 (circular binary) or 3 (the figure-eight three-body orbit).
+    - **Black holes:** makes each sun 10× heavier and turns it into a black hole. Its
+      size is its event horizon, and anything whose centre crosses that is swallowed.
+    - **Relativistic** (with black holes): Paczyński–Wiita gravity near the holes.
+      Orbits closer than 3 horizon radii are unstable, and slow orbits plunge.
+  - **Planets:** 1–4, each with its own colour, mass, starting distance and orbit shape
+    (launch speed as a multiple of circular-orbit speed: 1 = circle, below or above
+    1 = ellipse, about 1.41 or more = escape).
+  - **Display:** long white trails instead of short coloured ones.
+- **Canvas:** drag to pan, scroll to zoom around the cursor. While paused, drag a body
+  to move it.
+- **Keyboard:** `Space` pause/play · `R` reset · `[` / `]` slower/faster.
 
-The **Diagnostics** panel shows total energy, momentum and angular momentum, plus how
-far each has drifted since the last reset, merge or drag. Merges and drags change the
-real totals, so the drift shown is the integrator's error alone.
+Changing a planet's colour, the trail style or the time speed takes effect immediately.
+Changing suns, black holes, relativistic, planet count, mass, distance or orbit shape
+restarts the simulation.
 
 ## Physics
 

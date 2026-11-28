@@ -1,82 +1,99 @@
-// DOM controls: reading settings, building planet controls, mouse/camera input,
-// and the diagnostics readout.
-import { Vector } from './physics.js';
+// DOM controls: reading settings, planet cards, HUD and diagnostics readouts,
+// transport and keyboard, and mouse/camera input on the canvas.
+import { Vector, centreOfMass } from './physics.js';
 import { drawnRadius } from './render.js';
 
 const $ = (id) => document.getElementById(id);
 
 export const elements = {
-    numPlanets: $('numPlanets'),
-    numPlanetsValue: $('numPlanetsValue'),
+    suns: $('suns'),             // radio group container; 'change' bubbles from its radios
+    numPlanets: $('numPlanets'), // radio group container
     planetControls: $('planet-controls'),
-    suns: $('bodies'),
     blackHole: $('blackHole'),
     relativistic: $('relativistic'),
     whiteTracers: $('whiteTracers'),
     pause: $('pause'),
+    reset: $('reset'),
     timeSpeed: $('timeSpeed'),
     timeSpeedValue: $('timeSpeedValue'),
+    simTime: $('simTime'),
+    bodyList: $('bodyList'),
     diagnostics: $('diagnostics'),
 };
+
+const checkedValue = (group) => parseInt(group.querySelector('input:checked').value);
+
+// On narrow screens (same breakpoint as style.css) the controls are a bottom sheet;
+// start it collapsed so the simulation is visible first.
+if (matchMedia('(max-width: 1000px)').matches) $('controls').open = false;
+
+// --- Time speed ---
 
 // The time-speed slider is logarithmic: -1..1 maps to 0.1x..10x.
 export function readTimeSpeed() {
     return 10 ** parseFloat(elements.timeSpeed.value);
 }
 
-elements.timeSpeed.addEventListener('input', () => {
+function showTimeSpeed() {
     const speed = readTimeSpeed();
     elements.timeSpeedValue.textContent = `${speed < 1 ? speed.toFixed(2) : speed.toFixed(1)}×`;
-});
+}
 
-// Rebuilds the per-planet controls.
+elements.timeSpeed.addEventListener('input', showTimeSpeed);
+
+// Nudges the speed by one keyboard step (a factor of 10^0.1 ≈ 1.26).
+function nudgeTimeSpeed(direction) {
+    const s = elements.timeSpeed;
+    s.value = Math.min(Math.max(parseFloat(s.value) + direction * 0.1, -1), 1);
+    showTimeSpeed();
+}
+
+// --- Planet cards ---
+
+const PLANET_SLIDERS = [
+    { key: 'planetMass', label: 'Mass', min: 1, max: 100, step: 1, value: 10, format: (v) => v },
+    { key: 'proximity', label: 'Distance', min: 50, max: 400, step: 10, value: 200, format: (v) => `${v} px` },
+    {
+        key: 'shape', label: 'Orbit', min: 0.5, max: 1.5, step: 0.05, value: 1, format: (v) => `${v}×`,
+        title: 'Launch speed as a multiple of circular-orbit speed: 1 = circle, below 1 = ellipse starting at its far point, above 1 = ellipse starting at its near point, about 1.41 or more = escape',
+    },
+];
+
+// Rebuilds the per-planet cards.
 // onReset fires when a slider changes (they set initial conditions, so the run restarts);
 // onColor(planetIndex, color) fires on colour changes, which only affect drawing.
 export function buildPlanetControls({ onReset, onColor }) {
-    const numPlanets = parseInt(elements.numPlanets.value);
-    elements.numPlanetsValue.textContent = numPlanets;
+    const numPlanets = checkedValue(elements.numPlanets);
     elements.planetControls.innerHTML = '';
 
     for (let i = 1; i <= numPlanets; i++) {
-        const group = document.createElement('div');
-        group.className = 'planet-control-group';
-        group.innerHTML = `
-            <h4>Planet ${i}</h4>
-            <div class="control-group">
-                <label for="planetColor${i}">Color:</label>
-                <input type="color" id="planetColor${i}" value="#ffffff">
+        const card = document.createElement('div');
+        card.className = 'planet-card';
+        card.innerHTML = `
+            <div class="planet-head">
+                <input type="color" class="swatch" id="planetColor${i}" value="#ffffff" aria-label="Planet ${i} colour">
+                <span>Planet ${i}</span>
             </div>
-            <div class="control-group">
-                <label for="planetMass${i}">Mass:</label>
-                <input type="range" id="planetMass${i}" min="1" max="100" value="10" step="1">
-                <span id="planetMassValue${i}">10</span> mass units
-            </div>
-            <div class="control-group">
-                <label for="proximity${i}">Proximity:</label>
-                <input type="range" id="proximity${i}" min="50" max="400" value="200" step="10">
-                <span id="proximityValue${i}">200</span> px
-            </div>
-            <div class="control-group">
-                <label for="shape${i}" title="Launch speed as a multiple of circular-orbit speed: 1 = circle, below 1 = ellipse starting at its far point, above 1 = ellipse starting at its near point, about 1.41 or more = escape">Orbit shape:</label>
-                <input type="range" id="shape${i}" min="0.5" max="1.5" value="1" step="0.05">
-                <span id="shapeValue${i}">1</span>× circular
-            </div>
+            ${PLANET_SLIDERS.map((s) => `
+                <label class="slider-row"${s.title ? ` title="${s.title}"` : ''}>
+                    <span>${s.label}</span>
+                    <input type="range" id="${s.key}${i}" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}">
+                    <output id="${s.key}Value${i}" for="${s.key}${i}">${s.format(s.value)}</output>
+                </label>`).join('')}
         `;
-        elements.planetControls.appendChild(group);
+        elements.planetControls.appendChild(card);
 
         $(`planetColor${i}`).addEventListener('input', (e) => onColor(i - 1, e.target.value));
-        for (const [sliderId, labelId] of [
-            [`planetMass${i}`, `planetMassValue${i}`],
-            [`proximity${i}`, `proximityValue${i}`],
-            [`shape${i}`, `shapeValue${i}`],
-        ]) {
-            $(sliderId).addEventListener('input', (e) => {
-                $(labelId).textContent = e.target.value;
+        for (const s of PLANET_SLIDERS) {
+            $(`${s.key}${i}`).addEventListener('input', (e) => {
+                $(`${s.key}Value${i}`).textContent = s.format(e.target.value);
                 onReset();
             });
         }
     }
 }
+
+// --- Reading settings ---
 
 // Relativistic mode only matters with black holes, so it's only on (and enabled) with them.
 export function readRelativistic() {
@@ -85,7 +102,7 @@ export function readRelativistic() {
 }
 
 export function readSettings() {
-    const numPlanets = parseInt(elements.numPlanets.value);
+    const numPlanets = checkedValue(elements.numPlanets);
     const planets = [];
     for (let i = 1; i <= numPlanets; i++) {
         planets.push({
@@ -96,7 +113,7 @@ export function readSettings() {
         });
     }
     return {
-        numSuns: parseInt(elements.suns.value),
+        numSuns: checkedValue(elements.suns),
         planets,
         blackHole: elements.blackHole.checked,
     };
@@ -108,6 +125,42 @@ export function readDisplayOptions() {
     };
 }
 
+// --- Readouts ---
+
+const fmt = (x, digits = 0) => x.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits });
+
+// One row per body: colour dot, name, mass, speed and distance from the centre of mass.
+// Rows are rebuilt only when the set of bodies (or a colour) changes; otherwise just
+// the numbers update, so hover tooltips survive the 10-frame refresh.
+export function showHud(bodies) {
+    const list = elements.bodyList;
+    const key = bodies.map((b) => `${b.name}|${b.color}|${b.isBlackHole}`).join(',');
+    if (list.dataset.key !== key) {
+        list.dataset.key = key;
+        list.innerHTML = bodies.map((b, index) => {
+            const dot = b.isBlackHole
+                ? '<span class="dot hole"></span>'
+                : `<span class="dot" style="background:${b.color};color:${b.color}"></span>`;
+            return `<li>${dot}<span class="name">${b.name ?? `Body ${index + 1}`}</span>`
+                + '<span class="num" title="Mass"><b>m</b><span data-f="m"></span></span>'
+                + '<span class="num" title="Speed"><b>v</b><span data-f="v"></span></span>'
+                + '<span class="num" title="Distance from the centre of mass"><b>r</b><span data-f="r"></span></span></li>';
+        }).join('');
+    }
+    if (!bodies.length) return;
+    const com = centreOfMass(bodies);
+    bodies.forEach((b, i) => {
+        const li = list.children[i];
+        li.querySelector('[data-f="m"]').textContent = fmt(b.mass);
+        li.querySelector('[data-f="v"]').textContent = fmt(b.velocity.magnitude, 2);
+        li.querySelector('[data-f="r"]').textContent = fmt(b.position.subtract(com.position).magnitude);
+    });
+}
+
+export function showTime(time) {
+    elements.simTime.textContent = `t ${fmt(Math.round(time))}`;
+}
+
 // Relative drift as a %, or the absolute change when the baseline is ~0
 // (e.g. momentum in the centre-of-mass frame, or the figure-eight's zero angular momentum).
 function drift(now, base) {
@@ -115,15 +168,62 @@ function drift(now, base) {
     return `${(((now - base) / Math.abs(base)) * 100).toExponential(1)}%`;
 }
 
-// d: { time, substeps, energy, energy0, momentum, angular, angular0 }
+// d: { substeps, energy, energy0, momentum, angular, angular0 }
 export function showDiagnostics(d) {
-    elements.diagnostics.innerHTML = `
-        <div>Time: ${Math.round(d.time)} steps · substeps ${d.substeps}</div>
-        <div>Energy: ${d.energy.toFixed(1)} <span class="drift">(${drift(d.energy, d.energy0)})</span></div>
-        <div>|Momentum|: ${d.momentum.toExponential(1)}</div>
-        <div>Ang. momentum: ${d.angular.toFixed(0)} <span class="drift">(${drift(d.angular, d.angular0)})</span></div>
-    `;
+    const row = (label, value, extra = '') =>
+        `<div class="row"><span class="label">${label}</span><span>${value}${extra ? ` <span class="drift">${extra}</span>` : ''}</span></div>`;
+    elements.diagnostics.innerHTML =
+        row('Energy', fmt(d.energy, 1), drift(d.energy, d.energy0))
+        + row('Ang. momentum', fmt(d.angular), drift(d.angular, d.angular0))
+        + row('|Momentum|', d.momentum.toExponential(1))
+        + row('Substeps', d.substeps);
 }
+
+// --- Transport and keyboard ---
+
+export function showPaused(isPaused) {
+    elements.pause.classList.toggle('paused', isPaused);
+    elements.pause.setAttribute('aria-label', isPaused ? 'Play' : 'Pause');
+    elements.pause.title = isPaused ? 'Play (Space)' : 'Pause (Space)';
+}
+
+// Space: pause/resume · R: reset · [ / ]: slower/faster.
+// Space normally pauses, even when a control still has focus from a mouse click
+// (otherwise it would re-toggle the switch or re-press the button just clicked).
+// Only a control reached by keyboard keeps Space, so keyboard users can still
+// activate it. The page has no text fields, so the other keys always work.
+//
+// How a control got focus is tracked by hand: :focus-visible can't tell, because
+// browsers turn it on for the focused element as soon as any key is pressed.
+const CONTROLS = 'input, select, textarea, button, summary';
+const NAVIGATION_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
+export function attachKeyboard({ onTogglePause, onReset }) {
+    let lastInput = 'pointer';
+    let focusedByKeyboard = false;
+    document.addEventListener('pointerdown', () => { lastInput = 'pointer'; }, true);
+    document.addEventListener('keydown', (e) => {
+        if (NAVIGATION_KEYS.has(e.key)) lastInput = 'keyboard';
+    }, true);
+    document.addEventListener('focusin', () => { focusedByKeyboard = lastInput === 'keyboard'; });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.code === 'Space') {
+            if (e.repeat) return;
+            if (e.target.closest(CONTROLS) && focusedByKeyboard) return;
+            e.preventDefault(); // also stops the native toggle/press on a mouse-focused control
+            onTogglePause();
+        } else if ((e.key === 'r' || e.key === 'R') && !e.repeat) {
+            onReset();
+        } else if (e.key === '[') {
+            nudgeTimeSpeed(-1);
+        } else if (e.key === ']') {
+            nudgeTimeSpeed(1);
+        }
+    });
+}
+
+// --- Canvas: pan, zoom, drag ---
 
 // Pan (drag), zoom (wheel, centred on the cursor), and drag-a-body-while-paused.
 // state: { bodies, camera, isPaused, selectedBody }, read live on each event.
