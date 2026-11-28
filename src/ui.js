@@ -1,5 +1,7 @@
-// DOM controls: reading settings, building planet controls, mouse/camera input.
+// DOM controls: reading settings, building planet controls, mouse/camera input,
+// and the diagnostics readout.
 import { Vector } from './physics.js';
+import { drawnRadius } from './render.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -11,7 +13,20 @@ export const elements = {
     blackHole: $('blackHole'),
     whiteTracers: $('whiteTracers'),
     pause: $('pause'),
+    timeSpeed: $('timeSpeed'),
+    timeSpeedValue: $('timeSpeedValue'),
+    diagnostics: $('diagnostics'),
 };
+
+// The time-speed slider is logarithmic: -1..1 maps to 0.1x..10x.
+export function readTimeSpeed() {
+    return 10 ** parseFloat(elements.timeSpeed.value);
+}
+
+elements.timeSpeed.addEventListener('input', () => {
+    const speed = readTimeSpeed();
+    elements.timeSpeedValue.textContent = `${speed < 1 ? speed.toFixed(2) : speed.toFixed(1)}×`;
+});
 
 // Rebuilds the per-planet controls.
 // onReset fires when a slider changes (they set initial conditions, so the run restarts);
@@ -41,9 +56,9 @@ export function buildPlanetControls({ onReset, onColor }) {
                 <span id="proximityValue${i}">200</span> px
             </div>
             <div class="control-group">
-                <label for="speed${i}">Speed:</label>
-                <input type="range" id="speed${i}" min="0.1" max="5" value="1.5" step="0.1">
-                <span id="speedValue${i}">1.5</span> px/frame
+                <label for="shape${i}" title="Launch speed as a multiple of circular-orbit speed: 1 = circle, below 1 = ellipse starting at its far point, above 1 = ellipse starting at its near point, about 1.41 or more = escape">Orbit shape:</label>
+                <input type="range" id="shape${i}" min="0.5" max="1.5" value="1" step="0.05">
+                <span id="shapeValue${i}">1</span>× circular
             </div>
         `;
         elements.planetControls.appendChild(group);
@@ -52,7 +67,7 @@ export function buildPlanetControls({ onReset, onColor }) {
         for (const [sliderId, labelId] of [
             [`planetMass${i}`, `planetMassValue${i}`],
             [`proximity${i}`, `proximityValue${i}`],
-            [`speed${i}`, `speedValue${i}`],
+            [`shape${i}`, `shapeValue${i}`],
         ]) {
             $(sliderId).addEventListener('input', (e) => {
                 $(labelId).textContent = e.target.value;
@@ -70,7 +85,7 @@ export function readSettings() {
             color: $(`planetColor${i}`).value,
             mass: parseFloat($(`planetMass${i}`).value),
             proximity: parseFloat($(`proximity${i}`).value),
-            speed: parseFloat($(`speed${i}`).value),
+            shape: parseFloat($(`shape${i}`).value),
         });
     }
     return {
@@ -86,10 +101,28 @@ export function readDisplayOptions() {
     };
 }
 
+// Relative drift as a %, or the absolute change when the baseline is ~0
+// (e.g. momentum in the centre-of-mass frame, or the figure-eight's zero angular momentum).
+function drift(now, base) {
+    if (Math.abs(base) < 1e-6) return `Δ ${(now - base).toExponential(1)}`;
+    return `${(((now - base) / Math.abs(base)) * 100).toExponential(1)}%`;
+}
+
+// d: { time, substeps, energy, energy0, momentum, angular, angular0 }
+export function showDiagnostics(d) {
+    elements.diagnostics.innerHTML = `
+        <div>Time: ${Math.round(d.time)} steps · substeps ${d.substeps}</div>
+        <div>Energy: ${d.energy.toFixed(1)} <span class="drift">(${drift(d.energy, d.energy0)})</span></div>
+        <div>|Momentum|: ${d.momentum.toExponential(1)}</div>
+        <div>Ang. momentum: ${d.angular.toFixed(0)} <span class="drift">(${drift(d.angular, d.angular0)})</span></div>
+    `;
+}
+
 // Pan (drag), zoom (wheel, centred on the cursor), and drag-a-body-while-paused.
 // state: { bodies, camera, isPaused, selectedBody }, read live on each event.
-// onBodyPicked(body) fires when a body is picked up, so its old trail can be cleared.
-export function attachCanvasControls(canvas, state, { onBodyPicked }) {
+// onBodyPicked(body) fires when a body is picked up, so its old trail can be cleared;
+// onBodyDropped(body) when it's released, since moving it changed the system's energy.
+export function attachCanvasControls(canvas, state, { onBodyPicked, onBodyDropped }) {
     const mouse = { x: 0, y: 0, isDown: false };
     const toWorld = (e) => new Vector(
         (e.offsetX - state.camera.x) / state.camera.zoom,
@@ -104,7 +137,7 @@ export function attachCanvasControls(canvas, state, { onBodyPicked }) {
         if (state.isPaused) {
             const mousePos = toWorld(e);
             for (const body of state.bodies) {
-                if (mousePos.subtract(body.position).magnitude < body.radius) {
+                if (mousePos.subtract(body.position).magnitude < drawnRadius(body, state.camera.zoom)) {
                     state.selectedBody = body;
                     onBodyPicked(body);
                     mouse.isDown = false; // don't pan the camera
@@ -116,6 +149,7 @@ export function attachCanvasControls(canvas, state, { onBodyPicked }) {
 
     canvas.addEventListener('mouseup', () => {
         mouse.isDown = false;
+        if (state.selectedBody) onBodyDropped(state.selectedBody);
         state.selectedBody = null;
     });
 

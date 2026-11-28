@@ -23,22 +23,40 @@ Known bugs that aren't fixed yet can be recorded as `todo` tests: they run, but 
 
 ## Controls
 
-- **Number of Suns:** 1 (fixed centre), 2 (binary pair) or 3 (figure-eight attempt)
-- **Planets:** 1–4, each with its own colour, mass, starting distance and starting speed
+- **Number of Suns:** 1, 2 (circular binary) or 3 (the figure-eight three-body orbit)
+- **Planets:** 1–4, each with its own colour, mass, starting distance and orbit shape
+  (launch speed as a multiple of circular-orbit speed: 1 = circle, below or above 1 =
+  ellipse, about 1.41 or more = escape)
 - **Enable Black Hole:** makes each sun 10× heavier and draws it as a black hole
 - **White Tracer Lines:** longer white trails instead of short coloured ones
+- **Time speed:** 0.1×–10×; the simulation runs at the same rate on any display
 - **Pause/Resume:** while paused, drag a body to move it
 - **Camera:** drag to pan, scroll to zoom around the cursor
 
-Changing a planet's colour or the tracer style takes effect immediately. Changing
-suns, black hole, planet count, mass, proximity or speed restarts the simulation.
+Changing a planet's colour, the tracer style or the time speed takes effect
+immediately. Changing suns, black hole, planet count, mass, proximity or orbit shape
+restarts the simulation.
 
-Bodies that touch merge into one, keeping their combined mass and momentum.
+The **Diagnostics** panel shows total energy, momentum and angular momentum, plus how
+far each has drifted since the last reset, merge or drag. Merges and drags change the
+real totals, so the drift shown is the integrator's error alone.
+
+## Physics
+
+- Leapfrog (kick-drift-kick) integration with a fixed timestep, independent of frame rate.
+- Each step is split into more substeps during close encounters.
+- Plummer-softened gravity; each pair's force is computed once.
+- Bodies have constant density (radius ∝ mass^(1/3)) and are drawn at a minimum size
+  so small planets stay visible.
+- Collisions are perfectly inelastic: mass, momentum and centre of mass are conserved.
+- Each preset starts in its centre-of-mass frame, with speeds derived from its masses
+  (circular binary, the Chenciner–Montgomery figure-eight, circular planet orbits).
 
 ## Files
 
 - `index.html`, `style.css`: page layout, controls and styling
-- `src/config.js`: simulation constants (G, timestep, minimum distance)
+- `src/config.js`: simulation constants (G, timestep, softening, radius scale, substep accuracy)
+- `src/clock.js`: turns real time into fixed simulation steps
 - `src/physics.js`: pure simulation core (vectors, bodies, forces, collisions,
   conserved quantities), with no DOM access
 - `src/presets.js`: builds the starting bodies from the settings
