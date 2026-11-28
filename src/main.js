@@ -3,7 +3,8 @@ import { Clock } from './clock.js';
 import { SIM } from './config.js';
 import { step, totalAngularMomentum, totalEnergy, totalMomentum } from './physics.js';
 import { createBodies } from './presets.js';
-import { clearTrail, drawFrame, recordTrails } from './render.js';
+import { drawFrame } from './render.js';
+import { clearTrail, recordTrails } from './trails.js';
 import {
     attachCanvasControls, attachKeyboard, buildPlanetControls, elements, readDisplayOptions,
     readRelativistic, readSettings, readTimeSpeed, showDiagnostics, showHud, showPaused, showTime,
@@ -94,8 +95,10 @@ function animate(now) {
 
     if (!state.isPaused) {
         const steps = clock.advance(elapsed);
+        // clock.time already includes this frame's steps; record each at its own time.
+        const frameStart = clock.time - steps * SIM.dt;
         for (let i = 0; i < steps; i++) {
-            recordTrails(state.bodies, options);
+            recordTrails(state.bodies, frameStart + i * SIM.dt);
             const before = state.bodies.length;
             const result = step(state.bodies, state.params);
             state.bodies = result.bodies;
@@ -125,7 +128,7 @@ attachCanvasControls(canvas, state, { onBodyPicked: clearTrail, onBodyDropped: t
 
 // Suns, planet count, black holes and relativistic mode set initial conditions,
 // so they restart the run.
-// Display options (tracers) and time speed are read each frame and don't.
+// Display options (starfield, trails) and time speed are read each frame and don't.
 elements.suns.addEventListener('change', reset);
 elements.numPlanets.addEventListener('change', () => {
     buildPlanetControls(planetHandlers);

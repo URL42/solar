@@ -86,11 +86,19 @@
                     <span class="track" aria-hidden="true"></span>
                     <span>Starfield</span>
                 </label>
-                <label class="switch">
-                    <input type="checkbox" id="whiteTracers" role="switch">
-                    <span class="track" aria-hidden="true"></span>
-                    <span>Long white trails</span>
+                <label class="slider-row" title="How much of each body's path to show, in simulation steps">
+                    <span>Trails</span>
+                    <input type="range" id="trailLength" aria-label="Trail length" min="0" max="400" step="10" value="80">
+                    <output id="trailLengthValue" for="trailLength">80</output>
                 </label>
+                <div class="field">
+                    <span class="field-label" id="trailColorLabel">Trail colour</span>
+                    <div id="trailColor" class="segmented" role="radiogroup" aria-labelledby="trailColorLabel">
+                        <input type="radio" name="trailColor" id="trailBody" value="body" checked><label for="trailBody">Body</label>
+                        <input type="radio" name="trailColor" id="trailWhite" value="white"><label for="trailWhite">White</label>
+                        <input type="radio" name="trailColor" id="trailSpeed" value="speed"><label for="trailSpeed" title="Cool blue (slow) to hot red (fast), log scale">Speed</label>
+                    </div>
+                </div>
                 <p class="hint">Space pause · R reset · [ ] speed</p>
             </details>
         </div>

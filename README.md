@@ -46,13 +46,17 @@ The canvas fills the window, with panels floating over it:
   - **Planets:** 1–4, each with its own colour, mass, starting distance and orbit shape
     (launch speed as a multiple of circular-orbit speed: 1 = circle, below or above
     1 = ellipse, about 1.41 or more = escape).
-  - **Display:** Starfield (on by default), and long white trails instead of short
-    coloured ones.
+  - **Display:**
+    - **Starfield:** on by default.
+    - **Trails:** length in simulation steps (0–400), so a trail covers the same arc
+      of an orbit at any time speed.
+    - **Trail colour:** Body, White, or Speed (cool blue for slow, hot red for fast,
+      on a log scale).
 - **Canvas:** drag to pan, scroll to zoom around the cursor. While paused, drag a body
   to move it.
 - **Keyboard:** `Space` pause/play · `R` reset · `[` / `]` slower/faster.
 
-Changing a planet's colour, the trail style or the time speed takes effect immediately.
+Changing a planet's colour, the trails or the time speed takes effect immediately.
 Changing suns, black holes, relativistic, planet count, mass, distance or orbit shape
 restarts the simulation.
 
@@ -82,7 +86,8 @@ restarts the simulation.
 - `src/physics.js`: pure simulation core (vectors, bodies, forces, collisions,
   conserved quantities), with no DOM access
 - `src/presets.js`: builds the starting bodies from the settings
-- `src/render.js`: canvas drawing and trails
+- `src/render.js`: frame drawing (background, trails, bodies)
+- `src/trails.js`: trail recording and smooth (Hermite) trail drawing
 - `src/blackhole-render.js`: black-hole shadow, photon ring and accretion disk (visual only)
 - `src/star-render.js`: star colour from temperature (main sequence, blackbody) and star drawing
 - `src/starfield.js`: procedural three-layer parallax starfield
