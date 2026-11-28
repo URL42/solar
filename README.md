@@ -48,6 +48,14 @@ The canvas fills the window, with panels floating over it:
   - **Scenario:** Custom (the settings below) or a ready-made scene. Each has a
     caption saying what to look for. Changing a custom setting switches back to
     Custom.
+  - **Copy share link** (or `L`): copies a link that reproduces the current setup.
+    The link also goes in the address bar.
+    - It stores every body's exact state, the settings, the camera, the time, and
+      whether the run is paused. A paused moment opens paused, exactly as it was.
+    - A link to a particle scenario (Trojans, black hole feeding, galaxies) opens
+      that scenario from its start, because its thousands of particles aren't stored.
+    - The link lives in the URL's `#` part, so it works on GitHub Pages without a
+      server.
     - **Three bodies:**
       - Figure-eight.
       - Lagrange's equilateral triangle and Euler's collinear solution. Both are
@@ -130,6 +138,7 @@ The canvas fills the window, with panels floating over it:
   - `R` reset
   - `[` / `]` slower/faster
   - `T` throw mode
+  - `L` copy a share link
   - `F` follow the selected body
   - `Esc` deselect
 
@@ -185,6 +194,7 @@ restarts the simulation.
 - `src/particles.js`: massless test particles, merge debris and tidal disruption
 - `src/scenarios.js`: the ready-made scenarios (Scenario menu)
 - `src/camera.js`: the world ↔ screen transform, including the rotating frame
+- `src/share.js`: share links (encode, and validated decode)
 - `src/render.js`: frame drawing (background, trails, bodies)
 - `src/trails.js`: trail recording and smooth (Hermite) trail drawing
 - `src/overlays.js`: velocity/acceleration arrows, potential heatmap and contours, spacetime grid

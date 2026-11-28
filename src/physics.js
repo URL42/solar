@@ -264,7 +264,7 @@ function shortestTime(bodies, params) {
     return minTime;
 }
 
-const MAX_ADAPTIVE_SUBSTEPS = 100000; // a safety net; the Pythagorean preset peaks near 6000
+const MAX_ADAPTIVE_SUBSTEPS = 20000; // a safety net; the Pythagorean preset peaks near 6000
 
 // One step of length params.dt as a run of leapfrog substeps, each as long as
 // η × the shortest timescale at its start (and no longer than what's left).

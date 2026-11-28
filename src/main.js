@@ -2,12 +2,13 @@
 import { Clock } from './clock.js';
 import { SIM } from './config.js';
 import {
-    Vector, centreOfMass, cloneBodies, computeAccelerations, orbitalElements, radiusFor, step, totalAngularMomentum,
+    Body, Vector, centreOfMass, cloneBodies, computeAccelerations, orbitalElements, radiusFor, step, totalAngularMomentum,
     totalEnergy, totalMomentum,
 } from './physics.js';
 import { createBodies, makeThrownBody } from './presets.js';
 import { SCENARIOS, buildScenario } from './scenarios.js';
 import { placeAt } from './camera.js';
+import { MAX_SHARED_BODIES, decodeShare, encodeShare, packBodies } from './share.js';
 import { predictPath } from './predict.js';
 import { Particles, sprayDebris } from './particles.js';
 import { drawFrame } from './render.js';
@@ -18,7 +19,7 @@ import { createSky } from './sky.js';
 import {
     attachCanvasControls, attachHudSelect, attachInspector, attachKeyboard, buildPlanetControls, elements,
     readDisplayOptions, readFrame, readGhost, readRelativistic, readSettings, readThrowKind, readTidal,
-    readTimeSpeed, setLensingSupported, setTimeSpeed, showDiagnostics, showDirection, showFrame, showHud, showInspector, showPaused,
+    readTimeSpeed, setLensingSupported, setTimeSpeed, applyCustomSettings, applyDisplay, readShareDisplay, showNotice, showDiagnostics, showDirection, showFrame, showHud, showInspector, showPaused,
     showScenario, showThrowMode, showTime,
 } from './ui.js';
 
@@ -89,12 +90,26 @@ function takeBaseline() {
 // Relativistic mode changes both the forces and the circular-orbit launch speeds,
 // so toggling it restarts the run like any other initial condition.
 // Selection and follow survive a reset by name (sliders reset the run constantly).
-function reset() {
+// shared: bodies and time from a share link, used instead of building the scene.
+function reset(shared = null) {
     const byName = (body) => (body ? state.bodies.find((b) => b.name === body.name) ?? null : null);
     const previousSelected = state.selected;
     let previousFollowing = state.following;
     state.particles.clear();
-    if (state.scenario === 'custom') {
+    if (shared) {
+        state.params = state.scenario === 'custom'
+            ? { ...SIM, relativistic: readRelativistic() }
+            : { ...SIM, relativistic: false, ...(SCENARIOS[state.scenario].params ?? {}) };
+        state.bodies = shared.bodies.map((e) => {
+            const b = new Body(e.mass, new Vector(e.x, e.y), new Vector(e.vx, e.vy), e.color, e.isBlackHole);
+            b.radius = radiusFor(e.mass, e.isBlackHole, state.params);
+            b.name = e.name;
+            b.isStar = e.isStar;
+            if (e.planetIndex !== undefined) b.planetIndex = e.planetIndex;
+            return b;
+        });
+        previousFollowing = shared.follow ? { name: shared.follow } : null;
+    } else if (state.scenario === 'custom') {
         state.params = { ...SIM, relativistic: readRelativistic() };
         state.bodies = createBodies(readSettings(), state.params);
     } else {
@@ -108,6 +123,7 @@ function reset() {
     computeAccelerations(state.bodies, state.params); // so arrows show before the first step
     debrisSeed = 0; // the same run sprays the same debris
     clock.reset();
+    if (shared) clock.time = shared.time;
     showDirection(false);
     clearAllTrails();
     clearEffects();
@@ -117,6 +133,76 @@ function reset() {
     setFrame(readFrame());
     seedGhost();
     updateReadouts();
+}
+
+// --- Share links ---
+
+// Everything a link needs to reproduce the current setup (format in share.js).
+// Particle scenarios are shared from their start: their particles aren't stored.
+function snapshot() {
+    const s = state.scenario;
+    const out = {
+        s,
+        t: clock.time,
+        d: readShareDisplay(),
+        cam: [state.camera.x - view.width / 2, state.camera.y - view.height / 2, state.camera.zoom],
+        f: state.following?.name ?? null,
+        p: state.isPaused,
+    };
+    if (s === 'custom') out.c = { ...readSettings(), relativistic: elements.relativistic.checked };
+    if (s === 'custom' || !SCENARIOS[s].particles) out.b = packBodies(state.bodies);
+    else out.t = 0;
+    return out;
+}
+
+async function copyShareLink() {
+    if (state.bodies.length > MAX_SHARED_BODIES) {
+        showNotice(`Too many bodies to share (${state.bodies.length}; the limit is ${MAX_SHARED_BODIES}).`);
+        return;
+    }
+    const url = `${location.origin}${location.pathname}#s=${encodeShare(snapshot())}`;
+    history.replaceState(null, '', url); // the address bar holds the link too
+    let note = 'It reproduces this exact moment.';
+    if (state.scenario !== 'custom' && SCENARIOS[state.scenario].particles) {
+        note = 'It opens this scenario from the start (its particles aren\'t stored).';
+    } else if (state.particles.count) {
+        note = 'It reproduces the bodies exactly; debris particles aren\'t stored.';
+    }
+    try {
+        await navigator.clipboard.writeText(url);
+        showNotice(`Link copied. ${note}`);
+    } catch {
+        showNotice(`Copy failed: the link is in the address bar. ${note}`);
+    }
+}
+
+// Applies a share link from the URL hash, if there is one. Returns whether it did.
+// atStartup: a bad link then means the default scene is shown instead; later (a link
+// pasted into this tab) the current scene simply carries on.
+function loadShareFromHash(atStartup = false) {
+    const match = location.hash.match(/^#s=(.+)$/);
+    if (!match) return false;
+    let snap;
+    try {
+        snap = decodeShare(match[1]);
+    } catch (err) {
+        showNotice(`That link couldn't be read (${err.message})${atStartup ? ', so the default scene is shown' : ''}.`);
+        return false;
+    }
+    applyDisplay(snap.d);
+    if (snap.c) applyCustomSettings(snap.c, planetHandlers);
+    state.scenario = snap.s;
+    showScenario(snap.s);
+    state.selected = null;
+    state.following = null;
+    state.camera.angle = 0;
+    state.camera.zoom = snap.cam[2];
+    state.camera.x = view.width / 2 + snap.cam[0];
+    state.camera.y = view.height / 2 + snap.cam[1];
+    reset(snap.b ? { bodies: snap.b, time: snap.t, follow: snap.f } : null);
+    if (!snap.b && snap.f) state.following = state.bodies.find((b) => b.name === snap.f) ?? null;
+    if (state.isPaused !== snap.p) togglePause();
+    return true;
 }
 
 // --- Scenarios ---
@@ -245,11 +331,21 @@ function stepOnce() {
 }
 
 // Runs `steps` steps ending at clock.time (which already includes them).
+// If a frame's steps take longer than FRAME_BUDGET_MS (a heavy scene at high speed),
+// the rest are dropped and the clock is wound back to match, so the page slows down
+// instead of freezing.
+const FRAME_BUDGET_MS = 50;
 function runSteps(steps) {
     const dt = state.params.dt * clock.direction;
     const params = { ...state.params, dt };
     const frameStart = clock.time - steps * dt;
+    const started = performance.now();
     for (let i = 0; i < steps; i++) {
+        if (i > 0 && performance.now() - started > FRAME_BUDGET_MS) {
+            clock.time = frameStart + i * dt;
+            clock.accumulator = 0;
+            break;
+        }
         recordTrails(state.bodies, frameStart + i * dt);
         if (state.ghost) {
             recordTrails(state.ghost.bodies, frameStart + i * dt);
@@ -530,8 +626,13 @@ attachKeyboard({
         else select(null);
     },
     onThrowMode: toggleThrowMode,
+    onShare: copyShareLink,
 });
+elements.share.addEventListener('click', copyShareLink);
 
 buildPlanetControls(planetHandlers);
-chooseScenario('custom');
+if (!loadShareFromHash(true)) chooseScenario('custom');
+// A link pasted into this tab changes only the hash, which doesn't reload the page.
+// (Our own replaceState when copying doesn't fire this.)
+window.addEventListener('hashchange', () => loadShareFromHash(false));
 requestAnimationFrame(animate);

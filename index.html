@@ -82,6 +82,7 @@
                 <!-- autocomplete off: always start at Custom (share links restore a setup) -->
                 <select id="scenario" class="select" aria-label="Scenario" autocomplete="off"></select>
                 <p id="scenarioCaption" class="hint"></p>
+                <button id="share" class="text-button share-button" title="Copy a link that reproduces this setup (L)">Copy share link</button>
             </details>
 
             <details class="section" open>
@@ -200,10 +201,13 @@
                     <span class="track" aria-hidden="true"></span>
                     <span>Spacetime grid</span>
                 </label>
-                <p class="hint">Space pause · . step · , reverse · R reset · [ ] speed · T throw · F follow · Esc deselect. Reversing retraces orbits, but merges stay merged.</p>
+                <p class="hint">Space pause · . step · , reverse · R reset · [ ] speed · T throw · L share link · F follow · Esc deselect. Reversing retraces orbits, but merges stay merged.</p>
             </details>
         </div>
     </details>
+
+    <!-- Short messages (e.g. "Link copied") -->
+    <div id="notice" class="notice panel" role="status" aria-live="polite" hidden></div>
 
     <script type="module" src="src/main.js"></script>
 </body>

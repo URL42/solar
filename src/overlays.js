@@ -184,6 +184,9 @@ export function drawSpacetimeGrid(ctx, bodies, camera, view) {
     const y0 = Math.floor(box.y0 / spacing) * spacing - spacing;
     const x1 = box.x1 + spacing;
     const y1 = box.y1 + spacing;
+    // Guard: far from the origin at high zoom, adding `step` can stop changing the
+    // coordinate (floating-point precision), and the loops below would never end.
+    if (x0 + step === x0 || y0 + step === y0 || (x1 - x0) / step > 4000 || (y1 - y0) / step > 4000) return;
     ctx.save();
     ctx.strokeStyle = 'rgba(120, 160, 255, 0.22)';
     ctx.lineWidth = 1 / z;
