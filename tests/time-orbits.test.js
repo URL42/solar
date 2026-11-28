@@ -39,11 +39,17 @@ test('running backwards with the same substep counts retraces an orbit to its st
     });
 });
 
-test('the substep count is the same running forwards or backwards', () => {
-    const { bodies } = orbit({ r: 30 });
-    const forwards = substepCount(bodies, SIM);
-    assert.ok(forwards > 1);
-    assert.equal(substepCount(bodies, { ...SIM, dt: -SIM.dt }), forwards);
+test('the substep count is time-symmetric: reversed velocities with −dt count the same', () => {
+    // Closest approach is predicted along the direction time runs, so running a state
+    // backwards sees the same encounter as running its time-reverse forwards.
+    for (const shape of [1, 0.4]) { // circular, and an eccentric plunge (approaching)
+        const { bodies } = orbit({ r: 30, shape });
+        bodies[1].velocity = bodies[1].velocity.add(new Vector(-1.5, 0)); // moving inwards
+        const backwards = substepCount(bodies, { ...SIM, dt: -SIM.dt });
+        const flipped = bodies.map((b) => new Body(b.mass, b.position, b.velocity.multiply(-1)));
+        assert.ok(substepCount(flipped, SIM) > 1);
+        assert.equal(backwards, substepCount(flipped, SIM), `shape ${shape}`);
+    }
 });
 
 test('the clock counts time down when reversed, and reset returns to forwards', () => {

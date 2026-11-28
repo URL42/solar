@@ -1,6 +1,8 @@
 // DOM controls: reading settings, planet cards, HUD, inspector and diagnostics
 // readouts, transport and keyboard, and pointer/camera input on the canvas.
 import { Vector, centreOfMass } from './physics.js';
+import { screenToWorld } from './camera.js';
+import { SCENARIOS } from './scenarios.js';
 import { drawnRadius } from './render.js';
 import { bodyColor } from './star-render.js';
 
@@ -13,6 +15,12 @@ export const elements = {
     blackHole: $('blackHole'),
     relativistic: $('relativistic'),
     tidal: $('tidal'),
+    ghost: $('ghost'),
+    scenario: $('scenario'),
+    scenarioCaption: $('scenarioCaption'),
+    customScene: $('customScene'),
+    planetsSection: $('planetsSection'),
+    frame: $('frame'), // radio group container
     trailLength: $('trailLength'),
     trailLengthValue: $('trailLengthValue'),
     trailColor: $('trailColor'), // radio group container
@@ -86,6 +94,11 @@ elements.trailLength.addEventListener('input', showTrailLength);
 showTimeSpeed();
 showTrailLength();
 
+export function setTimeSpeed(speed) {
+    elements.timeSpeed.value = Math.log10(speed);
+    showTimeSpeed();
+}
+
 // Nudges the speed by one keyboard step (a factor of 10^0.1 ≈ 1.26).
 function nudgeTimeSpeed(direction) {
     const s = elements.timeSpeed;
@@ -144,6 +157,46 @@ export function buildPlanetControls({ onReset, onColor }) {
 export function readRelativistic() {
     elements.relativistic.disabled = !elements.blackHole.checked;
     return elements.blackHole.checked && elements.relativistic.checked;
+}
+
+// --- Scenarios and frame ---
+
+// Fills the Scenario menu: Custom first, then the scenarios by group.
+(function buildScenarioMenu() {
+    const groups = new Map();
+    for (const [id, s] of Object.entries(SCENARIOS)) {
+        if (!groups.has(s.group)) groups.set(s.group, []);
+        groups.get(s.group).push(`<option value="${id}">${s.label}</option>`);
+    }
+    elements.scenario.innerHTML = '<option value="custom">Custom (the settings below)</option>'
+        + [...groups].map(([g, opts]) => `<optgroup label="${g}">${opts.join('')}</optgroup>`).join('');
+})();
+
+export function readScenario() {
+    return elements.scenario.value;
+}
+
+// Shows the scenario's caption, and dims the custom settings unless it's Custom.
+export function showScenario(id) {
+    elements.scenario.value = id;
+    const custom = id === 'custom';
+    elements.scenarioCaption.textContent = custom
+        ? 'Build your own system with the settings below, or pick a ready-made scenario.'
+        : SCENARIOS[id].caption;
+    elements.customScene.classList.toggle('inactive', !custom);
+    elements.planetsSection.classList.toggle('inactive', !custom);
+}
+
+export function readFrame() {
+    return elements.frame.querySelector('input:checked').value;
+}
+
+export function showFrame(mode) {
+    elements.frame.querySelector(`input[value="${mode}"]`).checked = true;
+}
+
+export function readGhost() {
+    return elements.ghost.checked;
 }
 
 export function readTidal() {
@@ -222,7 +275,8 @@ export function showHud(bodies, selected = null) {
     bodies.forEach((b, i) => {
         const li = list.children[i];
         li.classList.toggle('selected', b === selected);
-        li.querySelector('[data-f="m"]').textContent = fmt(b.mass);
+        // Small masses (the real planets are ~1e-3) keep two significant figures.
+        li.querySelector('[data-f="m"]').textContent = b.mass >= 10 ? fmt(b.mass) : String(Number(b.mass.toPrecision(2)));
         li.querySelector('[data-f="v"]').textContent = fmt(b.velocity.magnitude, 2);
         li.querySelector('[data-f="r"]').textContent = fmt(b.position.subtract(com.position).magnitude);
     });
@@ -302,7 +356,8 @@ function drift(now, base) {
     return `${(((now - base) / Math.abs(base)) * 100).toExponential(1)}%`;
 }
 
-// d: { substeps, energy, energy0, momentum, angular, angular0, particles }
+// d: { substeps, energy, energy0, momentum, angular, angular0, particles, ghost }
+//   ghost: the sensitivity ghost's largest separation from the real system, or null.
 export function showDiagnostics(d) {
     const row = (label, value, extra = '') =>
         `<div class="row"><span class="label">${label}</span><span>${value}${extra ? ` <span class="drift">${extra}</span>` : ''}</span></div>`;
@@ -311,7 +366,8 @@ export function showDiagnostics(d) {
         + row('Ang. momentum', fmt(d.angular), drift(d.angular, d.angular0))
         + row('|Momentum|', d.momentum.toExponential(1))
         + row('Substeps', d.substeps)
-        + row('Particles', fmt(d.particles));
+        + row('Particles', fmt(d.particles))
+        + (d.ghost === null ? '' : row('Ghost Δ', d.ghost < 0.01 ? d.ghost.toExponential(1) : fmt(d.ghost, 2)));
 }
 
 // --- Transport and keyboard ---
@@ -413,7 +469,10 @@ export function attachCanvasControls(canvas, state, { onSelect, onBodyPicked, on
     const pointers = new Map(); // pointerId -> { x, y } in CSS px
     let gesture = null;
     const cam = state.camera;
-    const toWorld = (x, y) => new Vector((x - cam.x) / cam.zoom, (y - cam.y) / cam.zoom);
+    const toWorld = (x, y) => {
+        const p = screenToWorld(cam, x, y);
+        return new Vector(p.x, p.y);
+    };
 
     // The nearest body whose drawn disc (plus a little slop) contains the point.
     function bodyAt(x, y) {
@@ -449,8 +508,11 @@ export function attachCanvasControls(canvas, state, { onSelect, onBodyPicked, on
         const speed = Math.hypot(vx, vy);
         if (speed > MAX_THROW_SPEED) { vx *= MAX_THROW_SPEED / speed; vy *= MAX_THROW_SPEED / speed; }
         // The body stays under the press point on screen, even if the camera has moved
-        // since (following a body, or zooming mid-aim).
-        onAim({ position: toWorld(gesture.startX, gesture.startY), velocity: new Vector(vx, vy) });
+        // since (following a body, or zooming mid-aim). The drag is on screen; in the
+        // rotating frame, turn it into world axes (main adds the frame's own motion).
+        const c = Math.cos(cam.angle);
+        const s = Math.sin(cam.angle);
+        onAim({ position: toWorld(gesture.startX, gesture.startY), velocity: new Vector(c * vx - s * vy, s * vx + c * vy) });
     }
 
     function endDrag() {

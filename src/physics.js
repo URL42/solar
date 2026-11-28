@@ -125,21 +125,33 @@ export function computeAccelerations(bodies, params = SIM) {
 // How many substeps the next step needs. The shortest pairwise dynamical time,
 // √(q³ / G(m₁+m₂)) with q² = (r − r_s)² + ε², sets the scale: wide orbits get 1,
 // close passes (and orbits near a horizon in relativistic mode) get more.
+// r is each pair's closest approach during the step, predicted from straight-line
+// motion: an encounter that peaks mid-step needs its substeps from the start, and
+// the separation at the start alone can miss it entirely.
 export function substepCount(bodies, params = SIM) {
     let minTime = Infinity;
     const eps2 = params.softening ** 2;
+    const dt = Math.abs(params.dt);
     for (let i = 0; i < bodies.length; i++) {
+        const a = bodies[i];
         for (let j = i + 1; j < bodies.length; j++) {
-            const x = effectiveDistance(bodies[i].position.subtract(bodies[j].position).magnitude,
-                pairHorizon(bodies[i], bodies[j], params));
+            const b = bodies[j];
+            const rx = b.position.x - a.position.x;
+            const ry = b.position.y - a.position.y;
+            // Relative velocity in the direction time runs.
+            const vx = (b.velocity.x - a.velocity.x) * Math.sign(params.dt);
+            const vy = (b.velocity.y - a.velocity.y) * Math.sign(params.dt);
+            const v2 = vx * vx + vy * vy;
+            const t = v2 > 0 ? Math.min(Math.max(-(rx * vx + ry * vy) / v2, 0), dt) : 0;
+            const r = Math.hypot(rx + vx * t, ry + vy * t);
+            const x = effectiveDistance(r, pairHorizon(a, b, params));
             const q2 = x * x + eps2;
-            const t = Math.sqrt((q2 * Math.sqrt(q2)) / (params.G * (bodies[i].mass + bodies[j].mass)));
-            if (t < minTime) minTime = t;
+            const time = Math.sqrt((q2 * Math.sqrt(q2)) / (params.G * (a.mass + b.mass)));
+            if (time < minTime) minTime = time;
         }
     }
-    // |dt|: running backwards (negative dt) needs the same resolution as forwards.
-    const n = Math.ceil(Math.abs(params.dt) / (params.substepAccuracy * minTime));
-    return Math.min(Math.max(n, 1), params.maxSubsteps);
+    const n = Math.ceil(dt / (params.substepAccuracy * minTime));
+    return Math.min(Math.max(n, params.minSubsteps ?? 1), params.maxSubsteps);
 }
 
 // Distance at which two bodies merge. Ordinary bodies merge when their surfaces touch;
@@ -190,7 +202,7 @@ function substep(bodies, h, params, particles) {
         b.velocity = b.velocity.add(b.acceleration.multiply(h / 2));
     }
     particles?.kick(h / 2);
-    let survivors = resolveCollisions(bodies);
+    let survivors = params.collisions === false ? bodies : resolveCollisions(bodies);
     if (particles) {
         survivors = particles.disrupt(survivors);
         particles.absorb(survivors);
@@ -213,14 +225,61 @@ function substep(bodies, h, params, particles) {
 //
 // particles: an optional Particles store (particles.js), stepped alongside. Particles
 // don't affect the substep count, and their removals can't be undone in reverse.
+//
+// With params.adaptive, each substep instead picks its own length from the current
+// state (see adaptiveSubstep): accurate through the extreme close encounters of the
+// exact three-body presets, at the cost of exact time reversal (`substeps` is
+// ignored, and reverse playback is approximate).
 export function step(bodies, params = SIM, substeps = undefined, particles = null) {
     // Recompute first: bodies may be new, merged or dragged since the last step.
     computeAccelerations(bodies, params);
     particles?.accelerate(bodies, params);
+    if (params.adaptive) return adaptiveStep(bodies, params, particles);
     const n = substeps ?? substepCount(bodies, params);
     const h = params.dt / n;
     let survivors = bodies;
     for (let k = 0; k < n; k++) survivors = substep(survivors, h, params, particles);
+    return { bodies: survivors, substeps: n };
+}
+
+// The shortest timescale in the system right now: per pair, the dynamical time
+// √(q³ / G(m₁+m₂)) and the crossing time q / |v_rel|, with q² = (r − r_s)² + ε².
+// The crossing time catches fast encounters before the pull peaks.
+function shortestTime(bodies, params) {
+    let minTime = Infinity;
+    const eps2 = params.softening ** 2;
+    for (let i = 0; i < bodies.length; i++) {
+        const a = bodies[i];
+        for (let j = i + 1; j < bodies.length; j++) {
+            const b = bodies[j];
+            const r = Math.hypot(b.position.x - a.position.x, b.position.y - a.position.y);
+            const x = effectiveDistance(r, pairHorizon(a, b, params));
+            const q2 = x * x + eps2;
+            const q = Math.sqrt(q2);
+            const fall = Math.sqrt((q2 * q) / (params.G * (a.mass + b.mass)));
+            const v = Math.hypot(b.velocity.x - a.velocity.x, b.velocity.y - a.velocity.y);
+            minTime = Math.min(minTime, fall, v > 0 ? q / v : Infinity);
+        }
+    }
+    return minTime;
+}
+
+const MAX_ADAPTIVE_SUBSTEPS = 100000; // a safety net; the Pythagorean preset peaks near 6000
+
+// One step of length params.dt as a run of leapfrog substeps, each as long as
+// η × the shortest timescale at its start (and no longer than what's left).
+function adaptiveStep(bodies, params, particles) {
+    const sign = Math.sign(params.dt);
+    let left = Math.abs(params.dt);
+    let survivors = bodies;
+    let n = 0;
+    while (left > 1e-12 && n < MAX_ADAPTIVE_SUBSTEPS) {
+        const h = Math.min(left, params.substepAccuracy * shortestTime(survivors, params));
+        survivors = substep(survivors, sign * h, params, particles);
+        left -= h;
+        n++;
+    }
+    if (left > 1e-12) console.warn(`Adaptive step stopped at ${n} substeps with ${left} of the step left`);
     return { bodies: survivors, substeps: n };
 }
 

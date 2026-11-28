@@ -78,7 +78,15 @@
         <summary>Controls</summary>
         <div class="controls-body">
             <details class="section" open>
+                <summary>Scenario</summary>
+                <!-- autocomplete off: always start at Custom (share links restore a setup) -->
+                <select id="scenario" class="select" aria-label="Scenario" autocomplete="off"></select>
+                <p id="scenarioCaption" class="hint"></p>
+            </details>
+
+            <details class="section" open>
                 <summary>Scene</summary>
+                <div id="customScene">
                 <div class="field">
                     <span class="field-label" id="sunsLabel">Suns</span>
                     <div id="suns" class="segmented" role="radiogroup" aria-labelledby="sunsLabel">
@@ -92,19 +100,26 @@
                     <span class="track" aria-hidden="true"></span>
                     <span>Black holes</span>
                 </label>
-                <label class="switch" title="A planet that passes inside the Roche limit of a body at least 10× heavier is torn into a stream of particles">
-                    <input type="checkbox" id="tidal" role="switch" checked>
-                    <span class="track" aria-hidden="true"></span>
-                    <span>Tidal disruption</span>
-                </label>
                 <label class="switch" title="Paczyński–Wiita gravity near black holes: orbits inside 3 horizon radii are unstable and plunge">
                     <input type="checkbox" id="relativistic" role="switch" disabled>
                     <span class="track" aria-hidden="true"></span>
                     <span>Relativistic</span>
                 </label>
+                </div>
+                <label class="switch" title="A planet that passes inside the Roche limit of a body at least 10× heavier is torn into a stream of particles">
+                    <input type="checkbox" id="tidal" role="switch" checked>
+                    <span class="track" aria-hidden="true"></span>
+                    <span>Tidal disruption</span>
+                </label>
+                <label class="switch" title="Runs a copy of the system with one body nudged by a millionth of the system's size, drawn faint. In a chaotic system the two copies soon part; Physics shows how far apart they are.">
+                    <input type="checkbox" id="ghost" role="switch">
+                    <span class="track" aria-hidden="true"></span>
+                    <span>Sensitivity ghost</span>
+                </label>
+
             </details>
 
-            <details class="section" open>
+            <details class="section" open id="planetsSection">
                 <summary>Planets</summary>
                 <div class="field">
                     <span class="field-label" id="planetsLabel">Count</span>
@@ -155,6 +170,13 @@
                         <input type="radio" name="trailColor" id="trailBody" value="body" checked><label for="trailBody">Body</label>
                         <input type="radio" name="trailColor" id="trailWhite" value="white"><label for="trailWhite">White</label>
                         <input type="radio" name="trailColor" id="trailSpeed" value="speed"><label for="trailSpeed" title="Cool blue (slow) to hot red (fast), log scale">Speed</label>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="field-label" id="frameLabel" title="Rotating: the view turns with the two heaviest bodies, so they hold still and Lagrange points stay put">Frame</span>
+                    <div id="frame" class="segmented" role="radiogroup" aria-labelledby="frameLabel">
+                        <input type="radio" name="frame" id="frameInertial" value="inertial" checked><label for="frameInertial">Inertial</label>
+                        <input type="radio" name="frame" id="frameRotating" value="rotating"><label for="frameRotating">Rotating</label>
                     </div>
                 </div>
                 <p class="subhead">Overlays</p>

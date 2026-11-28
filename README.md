@@ -45,6 +45,29 @@ The canvas fills the window, with panels floating over it:
   - Time speed, 0.1×–10×. The simulation runs at the same rate on any display.
   - Simulation time.
 - **Controls** (right; below 1000 px wide, a bottom sheet above the play bar, starting collapsed):
+  - **Scenario:** Custom (the settings below) or a ready-made scene. Each has a
+    caption saying what to look for. Changing a custom setting switches back to
+    Custom.
+    - **Three bodies:**
+      - Figure-eight.
+      - Lagrange's equilateral triangle and Euler's collinear solution. Both are
+        unstable, so you can watch them break up.
+      - Three periodic orbits from Šuvakov & Dmitrašinović (2013): butterfly, moth
+        and yin-yang.
+      - The Pythagorean problem. It reaches the textbook ending: masses 4 and 5
+        pair up and mass 3 is ejected.
+
+      These use point masses (no merging), tiny softening and adaptive substeps.
+      Each periodic orbit closes to within 1% of its size after one period.
+    - **Systems:**
+      - The inner Solar System, at true relative distances and eccentricities,
+        with periods to scale.
+      - Earth–Moon, with the camera following Earth.
+      - Tatooine: a planet orbiting a tight binary.
+      - Trojans at L4 and L5, opening in the rotating frame.
+    - **Black holes:** a hole feeding on gas clouds, and a tidal disruption.
+    - **Galaxies:** two black-hole cores with 4,000-particle disks on an eccentric
+      orbit. Each close pass pulls out tidal tails and a bridge.
   - **Scene:**
     - **Suns:** 1, 2 (circular binary) or 3 (the figure-eight three-body orbit).
     - **Black holes:** makes each sun 10× heavier and turns it into a black hole. Its
@@ -53,6 +76,9 @@ The canvas fills the window, with panels floating over it:
       ring at its edge, and an accretion disk from the innermost stable orbit
       (3 radii) outward. The disk's particles orbit at circular-orbit speed (Keplerian,
       or Paczyński–Wiita in relativistic mode), coloured by temperature, and are motion-blurred by how far they moved each frame.
+    - **Sensitivity ghost:** runs a faint copy of the system with one body nudged
+      by a millionth of the system's size. In a chaotic system (try Pythagorean)
+      the copies soon part. Physics shows how far apart they are (Ghost Δ).
     - **Tidal disruption** (on by default): a planet that passes inside the Roche
       limit of a body at least 10× heavier is torn into a stream of particles. The
       Roche limit is `2.44 · R · (M/m)^(1/3)`.
@@ -68,6 +94,11 @@ The canvas fills the window, with panels floating over it:
       arcs around an Einstein ring.
     - **Trails:** length in simulation steps (0–400), so a trail covers the same arc
       of an orbit at any time speed.
+    - **Frame:**
+      - **Inertial:** the normal view.
+      - **Rotating:** the view turns with the two heaviest bodies, so they hold
+        still. Trails then show paths as that frame sees them, such as tadpole and
+        horseshoe orbits around L4 and L5.
     - **Trail colour:** Body, White, or Speed (cool blue for slow, hot red for fast,
       on a log scale).
     - **Overlays** (all off by default):
@@ -112,6 +143,12 @@ restarts the simulation.
 ## Physics
 
 - Leapfrog (kick-drift-kick) integration with a fixed timestep, independent of frame rate.
+- The substep count for each step comes from each pair's closest approach during
+  the step (predicted from straight-line motion), so encounters that peak mid-step
+  are resolved.
+- The exact three-body scenarios re-choose the substep length every substep instead.
+  That handles the extreme encounters of the Pythagorean problem (up to ~6,000
+  substeps in one step), but reverse playback is then only approximate.
 - Reverse playback runs the same integrator with a negative timestep. Leapfrog is
   time-symmetric, and each step replays the substep count it used going forwards, so
   the path is retraced exactly (to rounding). This holds back to the last reset,
@@ -146,6 +183,8 @@ restarts the simulation.
 - `src/presets.js`: builds the starting bodies from the settings, and thrown bodies
 - `src/predict.js`: predicted path for a body being thrown
 - `src/particles.js`: massless test particles, merge debris and tidal disruption
+- `src/scenarios.js`: the ready-made scenarios (Scenario menu)
+- `src/camera.js`: the world ↔ screen transform, including the rotating frame
 - `src/render.js`: frame drawing (background, trails, bodies)
 - `src/trails.js`: trail recording and smooth (Hermite) trail drawing
 - `src/overlays.js`: velocity/acceleration arrows, potential heatmap and contours, spacetime grid

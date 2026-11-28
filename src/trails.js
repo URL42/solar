@@ -1,5 +1,6 @@
 // Trails: recorded once per simulation step (position, velocity, time), drawn as smooth
 // curves. Visual state only, kept here keyed by body rather than on the physics objects.
+import { framePoint } from './camera.js';
 import { bodyColor } from './star-render.js';
 
 const MAX_LENGTH = 400;            // steps of history kept (the slider's maximum)
@@ -75,15 +76,16 @@ function fixedColor(body, mode) {
 // to the body's current state, closing the gap to the body. Older segments fade.
 // Works in either time direction: in reverse, h is negative, which correctly puts
 // the Bézier controls behind each point along the (backwards) path.
-function drawTrail(ctx, body, options, time) {
+function drawTrail(ctx, body, options, time, frame) {
     const length = options.trailLength;
     const age = (p) => Math.abs(time - p.t);
     const recorded = trailFor(body);
     let start = recorded.length;
     while (start > 0 && age(recorded[start - 1]) <= length) start--;
-    const points = recorded.slice(start);
+    // In the rotating frame, each point is shown where that frame saw it (camera.js).
+    const points = recorded.slice(start).map((p) => framePoint(frame, p));
     if (!points.length) return;
-    points.push({ x: body.position.x, y: body.position.y, vx: body.velocity.x, vy: body.velocity.y, t: time });
+    points.push(framePoint(frame, { x: body.position.x, y: body.position.y, vx: body.velocity.x, vy: body.velocity.y, t: time }));
 
     const fixed = options.trailColor === 'speed' ? null : fixedColor(body, options.trailColor);
     ctx.save();
@@ -93,7 +95,7 @@ function drawTrail(ctx, body, options, time) {
         const p1 = points[i];
         const h = (p1.t - p0.t) / 3;
         if (h === 0) continue;
-        ctx.globalAlpha = Math.min(1, Math.max(0, 1 - age(p1) / length));
+        ctx.globalAlpha = (options.alpha ?? 1) * Math.min(1, Math.max(0, 1 - age(p1) / length));
         if (!fixed) ctx.strokeStyle = speedColor(Math.hypot(p0.vx + p1.vx, p0.vy + p1.vy) / 2);
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
@@ -103,8 +105,9 @@ function drawTrail(ctx, body, options, time) {
     ctx.restore();
 }
 
-// options: { trailLength (steps), trailColor: 'body' | 'white' | 'speed' }
-export function drawTrails(ctx, bodies, options, time) {
+// options: { trailLength (steps), trailColor: 'body' | 'white' | 'speed', alpha? }
+// frame: the rotating frame ({ omega, pivot, time }), or null for inertial.
+export function drawTrails(ctx, bodies, options, time, frame = null) {
     if (options.trailLength <= 0) return;
-    for (const body of bodies) drawTrail(ctx, body, options, time);
+    for (const body of bodies) drawTrail(ctx, body, options, time, frame);
 }

@@ -1,6 +1,7 @@
 // Overlays: velocity and acceleration arrows, a potential heatmap with equipotential
 // contours, and a "rubber sheet" spacetime grid. All read the simulation; none change it.
 import { SIM } from './config.js';
+import { screenToWorld, visibleBounds } from './camera.js';
 import { potentialAt } from './physics.js';
 
 // --- Potential heatmap and contours (screen space) ---
@@ -52,10 +53,17 @@ function samplePotential(bodies, camera, view, params) {
         const image = canvas.getContext('2d').createImageData(cols, rows);
         heat = { cols, rows, values: new Float32Array(cols * rows), canvas, image, pixels: new Uint32Array(image.data.buffer) };
     }
+    // World position of each sample: one corner plus a step per column and per row
+    // (the transform is affine, so this is exact, even in the rotating frame).
+    const o = screenToWorld(camera, 0, 0);
+    const ex = screenToWorld(camera, CELL, 0);
+    const ey = screenToWorld(camera, 0, CELL);
+    const cx = { x: ex.x - o.x, y: ex.y - o.y };
+    const cy = { x: ey.x - o.x, y: ey.y - o.y };
     for (let j = 0; j < rows; j++) {
-        const wy = (j * CELL - camera.y) / camera.zoom;
         for (let i = 0; i < cols; i++) {
-            const wx = (i * CELL - camera.x) / camera.zoom;
+            const wx = o.x + i * cx.x + j * cy.x;
+            const wy = o.y + i * cx.y + j * cy.y;
             heat.values[j * cols + i] = -potentialAt(wx, wy, bodies, params); // depth, > 0
         }
     }
@@ -136,9 +144,10 @@ function drawContours(ctx, ref) {
 }
 
 // Draws the heatmap and/or contours in screen space (before the camera transform).
-export function drawPotential(ctx, bodies, camera, view, relativistic, { heatmap, contours }) {
+// params: the run's parameters (softening and relativistic mode shape the potential).
+export function drawPotential(ctx, bodies, camera, view, params, { heatmap, contours }) {
     if (!bodies.length || (!heatmap && !contours)) return;
-    const ref = samplePotential(bodies, camera, view, { ...SIM, relativistic });
+    const ref = samplePotential(bodies, camera, view, params);
     if (heatmap) drawHeatmap(ctx, view, ref);
     if (contours) drawContours(ctx, ref);
 }
@@ -170,10 +179,11 @@ export function drawSpacetimeGrid(ctx, bodies, camera, view) {
     const z = camera.zoom;
     const spacing = GRID_SCREEN_SPACING / z;
     const step = spacing / 4;
-    const x0 = Math.floor((-camera.x / z) / spacing) * spacing - spacing;
-    const y0 = Math.floor((-camera.y / z) / spacing) * spacing - spacing;
-    const x1 = (view.width - camera.x) / z + spacing;
-    const y1 = (view.height - camera.y) / z + spacing;
+    const box = visibleBounds(camera, view);
+    const x0 = Math.floor(box.x0 / spacing) * spacing - spacing;
+    const y0 = Math.floor(box.y0 / spacing) * spacing - spacing;
+    const x1 = box.x1 + spacing;
+    const y1 = box.y1 + spacing;
     ctx.save();
     ctx.strokeStyle = 'rgba(120, 160, 255, 0.22)';
     ctx.lineWidth = 1 / z;
