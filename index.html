@@ -59,6 +59,9 @@
         <button id="stepOnce" class="icon-button" aria-label="Step once" title="Step once and pause (.)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13a1 1 0 0 0 1.5.86L15 14v4h3V6h-3v4L6.5 4.64A1 1 0 0 0 5 5.5z"/></svg>
         </button>
+        <button id="throw" class="icon-button" aria-label="Throw a body" aria-pressed="false" title="Throw mode (T, or hold Shift): drag to launch a new body">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="17.5" r="3.5"/><path d="M10 14 18.5 5.5M18.5 5.5h-5M18.5 5.5v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
         <button id="reset" class="icon-button" aria-label="Reset" title="Reset (R)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.33 4H8.5L5 4.5 1.5 9h2.07A9 9 0 1 0 12 3z"/></svg>
         </button>
@@ -110,6 +113,20 @@
                 <div id="planet-controls"></div>
             </details>
 
+            <details class="section" open>
+                <summary>Throw</summary>
+                <div class="field">
+                    <span class="field-label" id="throwKindLabel">Body</span>
+                    <div id="throwKind" class="segmented" role="radiogroup" aria-labelledby="throwKindLabel">
+                        <input type="radio" name="throwKind" id="throwMoon" value="moon"><label for="throwMoon" title="Mass 1">Moon</label>
+                        <input type="radio" name="throwKind" id="throwPlanet" value="planet" checked><label for="throwPlanet" title="Mass 10">Planet</label>
+                        <input type="radio" name="throwKind" id="throwStar" value="star"><label for="throwStar" title="Mass 3000">Star</label>
+                        <input type="radio" name="throwKind" id="throwHole" value="hole"><label for="throwHole" title="Mass 20000">Hole</label>
+                    </div>
+                </div>
+                <p class="hint">Turn on Throw (T) or hold Shift, then drag on the canvas: the body launches the way you drag, faster the further you drag. The dashed line is its predicted path.</p>
+            </details>
+
             <details class="section">
                 <summary>Display</summary>
                 <label class="switch">
@@ -156,7 +173,7 @@
                     <span class="track" aria-hidden="true"></span>
                     <span>Spacetime grid</span>
                 </label>
-                <p class="hint">Space pause · . step · , reverse · R reset · [ ] speed · F follow · Esc deselect. Reversing retraces orbits, but merges stay merged.</p>
+                <p class="hint">Space pause · . step · , reverse · R reset · [ ] speed · T throw · F follow · Esc deselect. Reversing retraces orbits, but merges stay merged.</p>
             </details>
         </div>
     </details>

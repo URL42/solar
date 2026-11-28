@@ -7,6 +7,7 @@ import { drawStarfield } from './starfield.js';
 import { drawTrails } from './trails.js';
 
 const MIN_SCREEN_RADIUS = 2.5; // px on screen, at any zoom
+const MAX_AIM_ARROW_PX = 160;  // same cap as the velocity overlay
 
 // Bodies are drawn at their physical radius, but never smaller than a few screen
 // pixels: a mass-10 planet is physically ~1.3 px across. A black hole looks as big as
@@ -40,14 +41,71 @@ function drawSelection(ctx, body, zoom) {
     ctx.restore();
 }
 
-// scene: { bodies, camera, time, relativistic, skyBelow, selected }
+// The throw being aimed: the predicted path as a dashed line that fades with time
+// (ending in a small cross if the body would hit something), the would-be body as a
+// translucent ghost, and its launch velocity as a line from it.
+function drawAim(ctx, aim, zoom) {
+    const { body, points, end } = aim;
+    ctx.save();
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.setLineDash([6 / zoom, 5 / zoom]);
+    const color = body.isBlackHole ? '255, 150, 60' : '220, 230, 255';
+    const n = points.length;
+    const CHUNK = 20; // fade in chunks: one path per chunk, not per point
+    let travelled = 0; // carried into each chunk's dash offset, so dashes run on evenly
+    for (let i = 0; i < n - 1; i += CHUNK) {
+        ctx.strokeStyle = `rgba(${color}, ${0.85 * (1 - i / Math.max(n, 600))})`;
+        ctx.lineDashOffset = travelled;
+        ctx.beginPath();
+        ctx.moveTo(points[i].x, points[i].y);
+        for (let j = i + 1; j <= Math.min(i + CHUNK, n - 1); j++) {
+            ctx.lineTo(points[j].x, points[j].y);
+            travelled += Math.hypot(points[j].x - points[j - 1].x, points[j].y - points[j - 1].y);
+        }
+        ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    if (end === 'merged' && n) {
+        const { x, y } = points[n - 1];
+        const k = 5 / zoom;
+        ctx.strokeStyle = 'rgba(255, 120, 100, 0.95)';
+        ctx.beginPath();
+        ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k);
+        ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k);
+        ctx.stroke();
+    }
+    // Launch velocity, drawn 10 steps long like the velocity overlay (and capped the same).
+    const { x, y } = body.position;
+    const speed = body.velocity.magnitude;
+    const len = speed > 0 ? Math.min(speed * 10, MAX_AIM_ARROW_PX / zoom) / speed : 0;
+    ctx.strokeStyle = 'rgba(143, 179, 255, 0.9)';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + body.velocity.x * len, y + body.velocity.y * len);
+    ctx.stroke();
+    ctx.globalAlpha = 0.6;
+    if (body.isBlackHole) {
+        ctx.fillStyle = 'black';
+        ctx.strokeStyle = 'rgba(255, 150, 60, 0.9)';
+        ctx.beginPath();
+        ctx.arc(x, y, drawnRadius(body, zoom), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    } else {
+        drawBody(ctx, body, zoom);
+    }
+    ctx.restore();
+}
+
+// scene: { bodies, camera, time, relativistic, skyBelow, selected, aim }
 //   time: simulation time in steps, which drives trails and black-hole disks.
 //   relativistic: whether the run uses Paczyński–Wiita gravity (sets disk orbital speed).
 //   skyBelow: the lensed WebGL sky is drawn underneath, so leave the background clear.
 //   selected: the body to ring, or null.
+//   aim: the throw being aimed ({ body, points, end }), or null.
 // view: { width, height, dpr }; width/height in CSS pixels.
 export function drawFrame(ctx, scene, options, view) {
-    const { bodies, camera, time, relativistic, skyBelow, selected } = scene;
+    const { bodies, camera, time, relativistic, skyBelow, selected, aim } = scene;
     // Map CSS pixels to device pixels so drawing is sharp on high-DPI screens.
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     if (skyBelow) {
@@ -72,5 +130,6 @@ export function drawFrame(ctx, scene, options, view) {
     drawEffects(ctx, camera.zoom, 'over', bodies);
     drawArrows(ctx, bodies, camera.zoom, overlays);
     if (selected) drawSelection(ctx, selected, camera.zoom);
+    if (aim) drawAim(ctx, aim, camera.zoom);
     ctx.restore();
 }

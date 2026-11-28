@@ -24,6 +24,8 @@ export const elements = {
     pause: $('pause'),
     direction: $('direction'),
     stepOnce: $('stepOnce'),
+    throw: $('throw'),
+    throwKind: $('throwKind'), // radio group container
     inspector: $('inspector'),
     inspectorDot: $('inspectorDot'),
     inspectorName: $('inspectorName'),
@@ -314,6 +316,15 @@ export function showPaused(isPaused) {
     elements.pause.title = isPaused ? 'Play (Space)' : 'Pause (Space)';
 }
 
+export function readThrowKind() {
+    return elements.throwKind.querySelector('input:checked').value;
+}
+
+export function showThrowMode(on) {
+    elements.throw.setAttribute('aria-pressed', String(on));
+    document.getElementById('simulation').classList.toggle('throwing', on);
+}
+
 export function showDirection(reversed) {
     elements.direction.setAttribute('aria-pressed', String(reversed));
     elements.direction.setAttribute('aria-label', reversed ? 'Run forwards' : 'Run backwards');
@@ -321,7 +332,7 @@ export function showDirection(reversed) {
 }
 
 // Space: pause/resume · . step · , reverse · R: reset · [ / ]: slower/faster ·
-// F: follow the selected body · Escape: clear the selection.
+// T: throw mode · F: follow the selected body · Escape: clear the selection.
 // Space normally pauses, even when a control still has focus from a mouse click
 // (otherwise it would re-toggle the switch or re-press the button just clicked).
 // Only a control reached by keyboard keeps Space, so keyboard users can still
@@ -332,7 +343,7 @@ export function showDirection(reversed) {
 // browsers turn it on for the focused element as soon as any key is pressed.
 const CONTROLS = 'input, select, textarea, button, summary';
 const NAVIGATION_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
-export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFollow, onEscape }) {
+export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFollow, onEscape, onThrowMode }) {
     let lastInput = 'pointer';
     let focusedByKeyboard = false;
     document.addEventListener('pointerdown', () => { lastInput = 'pointer'; }, true);
@@ -362,6 +373,8 @@ export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFo
             onStep();
         } else if (e.key === ',' && !e.repeat) {
             onReverse();
+        } else if ((e.key === 't' || e.key === 'T') && !e.repeat) {
+            onThrowMode();
         } else if ((e.key === 'f' || e.key === 'F') && !e.repeat) {
             onFollow();
         } else if (e.key === 'Escape') {
@@ -373,18 +386,24 @@ export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFo
 // --- Canvas: pan, zoom, pinch, select, drag ---
 
 const CLICK_SLOP = 4;   // px a press can move and still count as a click
+const THROW_PER_PX = 0.03; // launch speed per screen px dragged (100 px ≈ a circular orbit at 200)
+const MAX_THROW_SPEED = 30;
 const PICK_SLOP = 6;    // extra px around a body that still picks it (fingers are blunt)
 
 // Pointer input (mouse, pen and touch) on the canvas:
 // - drag empty space (or anything while running) to pan; two fingers pinch-zoom;
 // - wheel zooms about the cursor;
 // - a click (press and release without moving) selects the body under it, or clears;
-// - while paused, dragging a body moves it.
-// state: { bodies, camera, isPaused, dragging }, read live on each event.
+// - while paused, dragging a body moves it;
+// - in throw mode (or with Shift held), a drag launches a new body: it appears where
+//   the press started and leaves in the direction dragged, faster the further.
+// state: { bodies, camera, isPaused, dragging, throwMode }, read live on each event.
 // Callbacks: onSelect(body | null); onBodyPicked(body) when a drag starts (its old
 // trail is cleared); onBodyDropped(body) at release (moving it changed the energy);
-// onPan() when the user pans (which stops following a body).
-export function attachCanvasControls(canvas, state, { onSelect, onBodyPicked, onBodyDropped, onPan }) {
+// onPan() when the user pans (which stops following a body);
+// onAim({ position, velocity }) while aiming a throw (world units), onThrow() on
+// release, and onAim(null) if the throw is cancelled.
+export function attachCanvasControls(canvas, state, { onSelect, onBodyPicked, onBodyDropped, onPan, onAim, onThrow }) {
     const pointers = new Map(); // pointerId -> { x, y } in CSS px
     let gesture = null;
     const cam = state.camera;
@@ -417,6 +436,17 @@ export function attachCanvasControls(canvas, state, { onSelect, onBodyPicked, on
         return { dist: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     };
 
+    // Aim from the press point; the drag vector (screen px) sets the velocity.
+    function aim(x, y) {
+        let vx = (x - gesture.startX) * THROW_PER_PX;
+        let vy = (y - gesture.startY) * THROW_PER_PX;
+        const speed = Math.hypot(vx, vy);
+        if (speed > MAX_THROW_SPEED) { vx *= MAX_THROW_SPEED / speed; vy *= MAX_THROW_SPEED / speed; }
+        // The body stays under the press point on screen, even if the camera has moved
+        // since (following a body, or zooming mid-aim).
+        onAim({ position: toWorld(gesture.startX, gesture.startY), velocity: new Vector(vx, vy) });
+    }
+
     function endDrag() {
         if (gesture?.kind === 'drag') {
             state.dragging = null;
@@ -430,11 +460,18 @@ export function attachCanvasControls(canvas, state, { onSelect, onBodyPicked, on
         pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
         if (pointers.size === 2) {
             endDrag();
+            if (gesture?.kind === 'throw') onAim(null); // a second finger cancels the throw
             gesture = { kind: 'pinch', travel: 0, ...pinchOf() };
             return;
         }
         if (pointers.size > 2) return;
         const body = bodyAt(e.offsetX, e.offsetY);
+        // Throws start on empty space; pressing a body still selects or drags it.
+        if ((state.throwMode || e.shiftKey) && !body) {
+            gesture = { kind: 'throw', startX: e.offsetX, startY: e.offsetY };
+            aim(e.offsetX, e.offsetY);
+            return;
+        }
         gesture = {
             kind: body && state.isPaused ? 'drag' : 'pan',
             body,
@@ -469,6 +506,11 @@ export function attachCanvasControls(canvas, state, { onSelect, onBodyPicked, on
             return;
         }
 
+        if (gesture.kind === 'throw') {
+            aim(e.offsetX, e.offsetY);
+            return;
+        }
+
         if (!gesture.moved && Math.hypot(e.offsetX - gesture.startX, e.offsetY - gesture.startY) > CLICK_SLOP) {
             gesture.moved = true;
             if (gesture.kind === 'drag') {
@@ -500,6 +542,11 @@ export function attachCanvasControls(canvas, state, { onSelect, onBodyPicked, on
             // Lifting one finger of a pinch carries on as a pan with the other one.
             const rest = [...pointers.values()][0];
             gesture = rest ? { kind: 'pan', lastX: rest.x, lastY: rest.y, moved: true } : null;
+            return;
+        }
+        if (gesture.kind === 'throw') {
+            if (cancelled) onAim(null); else onThrow();
+            gesture = null;
             return;
         }
         if (!gesture.moved && !cancelled) onSelect(gesture.body);

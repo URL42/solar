@@ -78,6 +78,21 @@ export class Body {
     }
 }
 
+// Independent copies of bodies (for predictions), keeping the display fields. The
+// copy of each body is findable from the original via the returned Map.
+export function cloneBodies(bodies) {
+    const copies = new Map();
+    for (const b of bodies) {
+        const c = new Body(b.mass, b.position, b.velocity, b.color, b.isBlackHole);
+        c.radius = b.radius;
+        c.name = b.name;
+        c.isStar = b.isStar;
+        c.acceleration = b.acceleration;
+        copies.set(b, c);
+    }
+    return copies;
+}
+
 // Sets each body's acceleration from the softened potential above (−dΦ/dr along the
 // line between the pair). Each pair is visited once and gets equal and opposite
 // forces, so momentum is exact.
