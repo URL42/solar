@@ -18,11 +18,14 @@ export function clearEffects() {
 
 // Compares the bodies before a step (with their masses then) with the survivors after
 // it. Each body that vanished was absorbed by a survivor that gained mass; the nearest
-// such survivor is taken as the absorber.
+// such survivor is taken as the absorber. Starts each merge's effect, and returns the
+// merges as [{ absorber, body }] (e.g. for debris). Leave out of `before` any body
+// that vanished another way (tidal disruption).
 export function detectMerges(before, survivors) {
+    const merges = [];
     const alive = new Set(survivors);
     const grew = before.filter(({ body, mass }) => alive.has(body) && body.mass > mass).map(({ body }) => body);
-    if (!grew.length) return;
+    if (!grew.length) return merges;
     const now = performance.now();
     for (const { body } of before) {
         if (alive.has(body)) continue;
@@ -32,6 +35,7 @@ export function detectMerges(before, survivors) {
             const dist = Math.hypot(g.position.x - body.position.x, g.position.y - body.position.y);
             if (dist < best) { best = dist; absorber = g; }
         }
+        merges.push({ absorber, body });
         const color = body.isBlackHole ? 'rgb(255, 150, 60)' : bodyColor(body);
         if (absorber.isBlackHole && !body.isBlackHole) {
             const trail = trailPoints(body).slice(-STREAK_POINTS).map((p) => [p.x, p.y]);
@@ -41,6 +45,7 @@ export function detectMerges(before, survivors) {
             effects.push({ kind: 'collision', start: now, at: absorber, mass: body.mass, color });
         }
     }
+    return merges;
 }
 
 function drawCollision(ctx, e, p, zoom) {

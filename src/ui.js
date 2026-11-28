@@ -12,6 +12,7 @@ export const elements = {
     planetControls: $('planet-controls'),
     blackHole: $('blackHole'),
     relativistic: $('relativistic'),
+    tidal: $('tidal'),
     trailLength: $('trailLength'),
     trailLengthValue: $('trailLengthValue'),
     trailColor: $('trailColor'), // radio group container
@@ -143,6 +144,10 @@ export function buildPlanetControls({ onReset, onColor }) {
 export function readRelativistic() {
     elements.relativistic.disabled = !elements.blackHole.checked;
     return elements.blackHole.checked && elements.relativistic.checked;
+}
+
+export function readTidal() {
+    return elements.tidal.checked;
 }
 
 export function readSettings() {
@@ -297,7 +302,7 @@ function drift(now, base) {
     return `${(((now - base) / Math.abs(base)) * 100).toExponential(1)}%`;
 }
 
-// d: { substeps, energy, energy0, momentum, angular, angular0 }
+// d: { substeps, energy, energy0, momentum, angular, angular0, particles }
 export function showDiagnostics(d) {
     const row = (label, value, extra = '') =>
         `<div class="row"><span class="label">${label}</span><span>${value}${extra ? ` <span class="drift">${extra}</span>` : ''}</span></div>`;
@@ -305,7 +310,8 @@ export function showDiagnostics(d) {
         row('Energy', fmt(d.energy, 1), drift(d.energy, d.energy0))
         + row('Ang. momentum', fmt(d.angular), drift(d.angular, d.angular0))
         + row('|Momentum|', d.momentum.toExponential(1))
-        + row('Substeps', d.substeps);
+        + row('Substeps', d.substeps)
+        + row('Particles', fmt(d.particles));
 }
 
 // --- Transport and keyboard ---

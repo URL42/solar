@@ -6,13 +6,15 @@ import {
 } from './physics.js';
 import { createBodies, makeThrownBody } from './presets.js';
 import { predictPath } from './predict.js';
+import { Particles, sprayDebris } from './particles.js';
 import { drawFrame } from './render.js';
+import { bodyColor } from './star-render.js';
 import { clearAllTrails, clearTrail, recordTrails } from './trails.js';
 import { clearEffects, detectMerges } from './effects.js';
 import { createSky } from './sky.js';
 import {
     attachCanvasControls, attachHudSelect, attachInspector, attachKeyboard, buildPlanetControls, elements,
-    readDisplayOptions, readRelativistic, readSettings, readThrowKind, readTimeSpeed, setLensingSupported,
+    readDisplayOptions, readRelativistic, readSettings, readThrowKind, readTidal, readTimeSpeed, setLensingSupported,
     showDiagnostics, showDirection, showHud, showInspector, showPaused, showThrowMode, showTime,
 } from './ui.js';
 
@@ -26,6 +28,7 @@ const READOUTS_EVERY = 10; // frames between HUD/diagnostics updates (DOM writes
 
 const state = {
     bodies: [],
+    particles: new Particles(), // massless: debris, shredded planets
     camera: { x: 0, y: 0, zoom: 1 },
     isPaused: false,
     dragging: null,  // body being dragged (while paused)
@@ -85,6 +88,8 @@ function reset() {
     state.params = { ...SIM, relativistic: readRelativistic() };
     state.bodies = createBodies(readSettings(), state.params);
     computeAccelerations(state.bodies, state.params); // so arrows show before the first step
+    state.particles.clear();
+    debrisSeed = 0; // the same run sprays the same debris
     clock.reset();
     showDirection(false);
     clearAllTrails();
@@ -121,7 +126,7 @@ function runSteps(steps) {
         // Masses before the step, so merges (a survivor gaining mass) can be found.
         const before = state.bodies.map((body) => ({ body, mass: body.mass }));
         const history = state.substepHistory;
-        const result = step(state.bodies, params, dt < 0 ? history.pop() : undefined);
+        const result = step(state.bodies, params, dt < 0 ? history.pop() : undefined, state.particles);
         if (dt > 0) {
             history.push(result.substeps);
             if (history.length > MAX_HISTORY) history.splice(0, MAX_HISTORY / 2);
@@ -129,13 +134,22 @@ function runSteps(steps) {
         state.bodies = result.bodies;
         state.lastSubsteps = result.substeps;
         if (state.bodies.length !== before.length) {
-            detectMerges(before, state.bodies);
+            // Shredded planets are gone, not merged: they take the selection with them.
+            const shredded = new Set(state.particles.takeDisrupted().map((d) => d.body));
+            if (shredded.has(state.selected)) state.selected = null;
+            if (shredded.has(state.following)) state.following = null;
+            const merges = detectMerges(before.filter(({ body }) => !shredded.has(body)), state.bodies);
+            for (const { absorber, body } of merges) {
+                sprayDebris(state.particles, absorber, body, state.params, ++debrisSeed, bodyColor(body));
+            }
             takeBaseline();
             state.selected = successor(state.selected);
             state.following = successor(state.following);
         }
     }
 }
+
+let debrisSeed = 0; // varies each merge's spray
 
 // A merged-away body is replaced by the survivor that absorbed it (the nearest one),
 // so the inspector and follow camera stay on the merged body.
@@ -185,7 +199,7 @@ function throwBody() {
 
 function predictAim() {
     const params = { ...state.params, dt: state.params.dt * clock.direction };
-    Object.assign(state.aim, predictPath(state.bodies, state.aim.body, params));
+    Object.assign(state.aim, predictPath(state.bodies, state.aim.body, params, { tidal: state.particles.tidal }));
 }
 
 // --- Selection, inspector, follow ---
@@ -256,6 +270,7 @@ function updateReadouts() {
         momentum: totalMomentum(state.bodies).magnitude,
         angular: totalAngularMomentum(state.bodies),
         angular0: state.baseline.angular,
+        particles: state.particles.count,
     });
 }
 
@@ -266,6 +281,7 @@ function animate(now) {
     lastTime = now;
     const options = readDisplayOptions();
     clock.speed = readTimeSpeed();
+    state.particles.tidal = readTidal(); // takes effect at once, without a restart
 
     if (state.isPaused) {
         if (state.stepRequested) {
@@ -292,6 +308,7 @@ function animate(now) {
     skyCanvas.style.visibility = skyBelow ? 'visible' : 'hidden';
     drawFrame(ctx, {
         bodies: state.bodies,
+        particles: state.particles,
         camera: state.camera,
         time: clock.time,
         relativistic: state.params.relativistic,
