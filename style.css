@@ -477,6 +477,24 @@ details[open] > summary::after {
     font-size: 12px;
 }
 
+/* Share link button and the notice that confirms it */
+.share-button {
+    margin-top: 10px;
+}
+
+.notice {
+    left: 50%;
+    bottom: calc(var(--edge) + 64px);
+    transform: translateX(-50%);
+    max-width: min(480px, calc(100vw - 32px));
+    padding: 8px 14px;
+    text-align: center;
+}
+
+.notice[hidden] {
+    display: none;
+}
+
 /* Scenario menu */
 .select {
     width: 100%;

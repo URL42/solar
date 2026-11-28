@@ -345,3 +345,49 @@ caption will say so.
   - The ghost's substep history is trimmed like the main one.
   - `adaptiveStep` warns if it hits its substep cap.
   - The substep-symmetry test now checks a non-circular, approaching orbit.
+
+## 4e implementation notes (2026-11-28)
+
+- **Format:** see `src/share.js`.
+  - The link is JSON, base64url-encoded, version 1.
+  - Numbers are written at full precision (JSON round-trips doubles), so a custom
+    setup reopens bit for bit.
+  - A typical link is about 1.2 KB.
+- **Particle scenarios** are shared as "this scenario from its start". The plan
+  said "preset id plus a seed", and the seed is already fixed per scenario.
+  Thrown bodies in those scenarios aren't kept. The copy notice says so.
+- **Extras beyond the plan:**
+  - The link records whether the run was paused, so a paused moment opens paused.
+  - It also carries the custom-scene settings, so R afterwards resets to the same
+    starting setup.
+  - A link pasted into an open tab only changes the hash, which doesn't reload the
+    page, so the app also applies links on `hashchange`.
+- **Security:** a link is untrusted input.
+  - Decoding validates every field: names and colours against strict patterns,
+    numbers finite and in range, and options from fixed lists. Bodies must be unique
+    and at most 64. The link is limited to 20,000 characters.
+  - The HUD and inspector also escape names and colours before building HTML.
+  - Tested with an `<img onerror>` name: it's rejected, and nothing runs.
+- **Clipboard:** if copying fails (no permission, or headless Chrome), the notice
+  points to the address bar, which already holds the link.
+- **Review fixes (hardening):**
+  - **Range limits.** A crafted link with huge masses and speeds could make one step
+    take 2.7 s, freezing the tab on every reload. Links are now limited to ranges a
+    little beyond what the app produces: mass ≤ 1e6, |position| ≤ 1e6,
+    |speed| ≤ 1e3, zoom 0.01–100.
+  - **Frame budget.** A frame's steps stop after 50 ms and the clock winds back to
+    match, so a heavy scene slows down instead of freezing.
+  - **Adaptive substeps.** The cap is down to 20,000 (the Pythagorean problem peaks
+    near 6,000).
+  - **Zoom.** The UI clamps it to 0.01–100.
+  - **Spacetime grid.** It gives up rather than loop when floating-point precision
+    runs out far from the origin.
+  - **Body cap.** The share limit is 200 bodies, and Copy refuses beyond that rather
+    than produce a link that won't open.
+  - **Custom settings.** Planet settings in a link must be values the controls can
+    hold (#rrggbb colours, values on the slider steps), so R after opening a link
+    matches.
+  - **Notices.** They mention when debris particles aren't stored. A bad link pasted
+    into an open tab no longer claims the default scene is shown.
+  - **Scenario params.** They're read straight from the scenario table instead of
+    building the whole scenario.

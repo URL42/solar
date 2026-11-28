@@ -18,6 +18,8 @@ export const elements = {
     ghost: $('ghost'),
     scenario: $('scenario'),
     scenarioCaption: $('scenarioCaption'),
+    share: $('share'),
+    notice: $('notice'),
     customScene: $('customScene'),
     planetsSection: $('planetsSection'),
     frame: $('frame'), // radio group container
@@ -195,6 +197,65 @@ export function showFrame(mode) {
     elements.frame.querySelector(`input[value="${mode}"]`).checked = true;
 }
 
+// --- Share links: reading and applying settings ---
+
+// The display settings a share link carries (see share.js).
+export function readShareDisplay() {
+    const d = readDisplayOptions();
+    return {
+        starfield: d.starfield,
+        lensing: elements.lensing.checked,
+        trailLength: d.trailLength,
+        trailColor: d.trailColor,
+        overlays: [d.overlays.velocity, d.overlays.acceleration, d.overlays.potential, d.overlays.grid],
+        frame: readFrame(),
+        ghost: readGhost(),
+        tidal: readTidal(),
+        timeSpeed: readTimeSpeed(),
+    };
+}
+
+export function applyDisplay(d) {
+    elements.starfield.checked = d.starfield;
+    elements.lensing.checked = d.lensing;
+    syncLensingSwitch();
+    elements.trailLength.value = d.trailLength;
+    showTrailLength();
+    elements.trailColor.querySelector(`input[value="${d.trailColor}"]`).checked = true;
+    [elements.overlayVelocity, elements.overlayAcceleration, elements.overlayPotential, elements.overlayGrid]
+        .forEach((el, i) => { el.checked = d.overlays[i]; });
+    showFrame(d.frame);
+    elements.ghost.checked = d.ghost;
+    elements.tidal.checked = d.tidal;
+    setTimeSpeed(d.timeSpeed);
+}
+
+// Sets the custom-scene controls (suns, black holes, planet cards) from a share link.
+export function applyCustomSettings(c, handlers) {
+    elements.suns.querySelector(`input[value="${c.numSuns}"]`).checked = true;
+    elements.numPlanets.querySelector(`input[value="${c.planets.length}"]`).checked = true;
+    elements.blackHole.checked = c.blackHole;
+    elements.relativistic.checked = c.relativistic;
+    buildPlanetControls(handlers);
+    c.planets.forEach((p, idx) => {
+        const i = idx + 1;
+        $(`planetColor${i}`).value = p.color;
+        for (const s of PLANET_SLIDERS) {
+            const value = { planetMass: p.mass, proximity: p.proximity, shape: p.shape }[s.key];
+            $(`${s.key}${i}`).value = value;
+            $(`${s.key}Value${i}`).textContent = s.format($(`${s.key}${i}`).value);
+        }
+    });
+}
+
+let noticeTimer = null;
+export function showNotice(text) {
+    elements.notice.textContent = text;
+    elements.notice.hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { elements.notice.hidden = true; }, 4000);
+}
+
 export function readGhost() {
     return elements.ghost.checked;
 }
@@ -238,11 +299,14 @@ export function readDisplayOptions() {
 
 // --- Readouts ---
 
+// Names and colours can come from a share link: never put them into markup raw.
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 const fmt = (x, digits = 0) => x.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
 const dotHtml = (b) => (b.isBlackHole
     ? '<span class="dot hole"></span>'
-    : `<span class="dot" style="background:${bodyColor(b)};color:${bodyColor(b)}"></span>`);
+    : `<span class="dot" style="background:${escapeHtml(bodyColor(b))};color:${escapeHtml(bodyColor(b))}"></span>`);
 
 // Clicking a row selects its body. The rows are indexed into the bodies last shown.
 let hudBodies = [];
@@ -264,7 +328,7 @@ export function showHud(bodies, selected = null) {
         list.dataset.key = key;
         list.innerHTML = bodies.map((b, index) => {
             const dot = dotHtml(b);
-            return `<li title="Click to inspect">${dot}<span class="name">${b.name ?? `Body ${index + 1}`}</span>`
+            return `<li title="Click to inspect">${dot}<span class="name">${escapeHtml(b.name ?? `Body ${index + 1}`)}</span>`
                 + '<span class="num" title="Mass"><b>m</b><span data-f="m"></span></span>'
                 + '<span class="num" title="Speed"><b>v</b><span data-f="v"></span></span>'
                 + '<span class="num" title="Distance from the centre of mass"><b>r</b><span data-f="r"></span></span></li>';
@@ -313,7 +377,7 @@ export function showInspector(body, orbit, following) {
     if (!orbit) {
         el.inspectOrbit.innerHTML = row('Orbit', 'alone');
     } else {
-        const name = orbit.primary.name ?? 'body';
+        const name = escapeHtml(orbit.primary.name ?? 'body');
         el.inspectOrbit.innerHTML = row('Primary', name)
             + row('Distance', fmt(orbit.distance))
             + (orbit.bound
@@ -394,7 +458,8 @@ export function showDirection(reversed) {
 }
 
 // Space: pause/resume · . step · , reverse · R: reset · [ / ]: slower/faster ·
-// T: throw mode · F: follow the selected body · Escape: clear the selection.
+// T: throw mode · L: copy a share link · F: follow the selected body · Escape: clear
+// the selection.
 // Space normally pauses, even when a control still has focus from a mouse click
 // (otherwise it would re-toggle the switch or re-press the button just clicked).
 // Only a control reached by keyboard keeps Space, so keyboard users can still
@@ -405,7 +470,7 @@ export function showDirection(reversed) {
 // browsers turn it on for the focused element as soon as any key is pressed.
 const CONTROLS = 'input, select, textarea, button, summary';
 const NAVIGATION_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
-export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFollow, onEscape, onThrowMode }) {
+export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFollow, onEscape, onThrowMode, onShare }) {
     let lastInput = 'pointer';
     let focusedByKeyboard = false;
     document.addEventListener('pointerdown', () => { lastInput = 'pointer'; }, true);
@@ -435,6 +500,8 @@ export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFo
             onStep();
         } else if (e.key === ',' && !e.repeat) {
             onReverse();
+        } else if ((e.key === 'l' || e.key === 'L') && !e.repeat) {
+            onShare();
         } else if ((e.key === 't' || e.key === 'T') && !e.repeat) {
             onThrowMode();
         } else if ((e.key === 'f' || e.key === 'F') && !e.repeat) {
@@ -447,6 +514,8 @@ export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFo
 
 // --- Canvas: pan, zoom, pinch, select, drag ---
 
+export const MIN_ZOOM = 0.01;
+export const MAX_ZOOM = 100;
 const CLICK_SLOP = 4;   // px a press can move and still count as a click
 const THROW_PER_PX = 0.03; // launch speed per screen px dragged (100 px ≈ a circular orbit at 200)
 const MAX_THROW_SPEED = 30;
@@ -490,7 +559,9 @@ export function attachCanvasControls(canvas, state, { onSelect, onBodyPicked, on
     }
 
     // Scales the camera about a screen point, so the world point under it stays put.
+    // Zoom stays within MIN_ZOOM–MAX_ZOOM.
     function zoomAbout(x, y, factor) {
+        factor = Math.min(Math.max(cam.zoom * factor, MIN_ZOOM), MAX_ZOOM) / cam.zoom;
         cam.x = x - (x - cam.x) * factor;
         cam.y = y - (y - cam.y) * factor;
         cam.zoom *= factor;
