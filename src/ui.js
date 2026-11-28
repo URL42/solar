@@ -12,7 +12,9 @@ export const elements = {
     planetControls: $('planet-controls'),
     blackHole: $('blackHole'),
     relativistic: $('relativistic'),
-    whiteTracers: $('whiteTracers'),
+    trailLength: $('trailLength'),
+    trailLengthValue: $('trailLengthValue'),
+    trailColor: $('trailColor'), // radio group container
     starfield: $('starfield'),
     pause: $('pause'),
     reset: $('reset'),
@@ -42,6 +44,15 @@ function showTimeSpeed() {
 }
 
 elements.timeSpeed.addEventListener('input', showTimeSpeed);
+
+function showTrailLength() {
+    elements.trailLengthValue.textContent = elements.trailLength.value;
+}
+elements.trailLength.addEventListener('input', showTrailLength);
+
+// Browsers (e.g. Firefox) restore slider positions on reload, so sync the labels once.
+showTimeSpeed();
+showTrailLength();
 
 // Nudges the speed by one keyboard step (a factor of 10^0.1 ≈ 1.26).
 function nudgeTimeSpeed(direction) {
@@ -79,7 +90,7 @@ export function buildPlanetControls({ onReset, onColor }) {
             ${PLANET_SLIDERS.map((s) => `
                 <label class="slider-row"${s.title ? ` title="${s.title}"` : ''}>
                     <span>${s.label}</span>
-                    <input type="range" id="${s.key}${i}" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}">
+                    <input type="range" id="${s.key}${i}" aria-label="Planet ${i} ${s.label.toLowerCase()}" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}">
                     <output id="${s.key}Value${i}" for="${s.key}${i}">${s.format(s.value)}</output>
                 </label>`).join('')}
         `;
@@ -123,8 +134,9 @@ export function readSettings() {
 
 export function readDisplayOptions() {
     return {
-        whiteTracers: elements.whiteTracers.checked,
         starfield: elements.starfield.checked,
+        trailLength: parseFloat(elements.trailLength.value),
+        trailColor: elements.trailColor.querySelector('input:checked').value,
     };
 }
 
