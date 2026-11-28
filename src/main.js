@@ -5,14 +5,14 @@ import { step, totalAngularMomentum, totalEnergy, totalMomentum } from './physic
 import { createBodies } from './presets.js';
 import { clearTrail, drawFrame, recordTrails } from './render.js';
 import {
-    attachCanvasControls, buildPlanetControls, elements, readDisplayOptions, readSettings,
-    readRelativistic, readTimeSpeed, showDiagnostics,
+    attachCanvasControls, attachKeyboard, buildPlanetControls, elements, readDisplayOptions,
+    readRelativistic, readSettings, readTimeSpeed, showDiagnostics, showHud, showPaused, showTime,
 } from './ui.js';
 
 const canvas = document.getElementById('simulation');
 const ctx = canvas.getContext('2d');
 
-const DIAGNOSTICS_EVERY = 10; // frames between diagnostics updates (DOM writes are slow)
+const READOUTS_EVERY = 10; // frames between HUD/diagnostics updates (DOM writes are slow)
 
 const state = {
     bodies: [],
@@ -66,9 +66,15 @@ function recolorPlanet(planetIndex, color) {
     }
 }
 
-function updateDiagnostics() {
+function togglePause() {
+    state.isPaused = !state.isPaused;
+    showPaused(state.isPaused);
+}
+
+function updateReadouts() {
+    showHud(state.bodies);
+    showTime(clock.time);
     showDiagnostics({
-        time: clock.time,
         substeps: state.lastSubsteps,
         energy: totalEnergy(state.bodies, state.params),
         energy0: state.baseline.energy,
@@ -98,7 +104,7 @@ function animate(now) {
         }
     }
     drawFrame(ctx, state.bodies, state.camera, options, view);
-    if (frame++ % DIAGNOSTICS_EVERY === 0) updateDiagnostics();
+    if (frame++ % READOUTS_EVERY === 0) updateReadouts();
     requestAnimationFrame(animate);
 }
 
@@ -113,21 +119,23 @@ function watchPixelRatio() {
 new ResizeObserver(resize).observe(canvas);
 resize();
 watchPixelRatio();
+// Start zoomed out on small screens so the default 200 px orbits fit (zoom 1 on desktop).
+state.camera.zoom = Math.min(1, Math.min(view.width, view.height) / 520);
 attachCanvasControls(canvas, state, { onBodyPicked: clearTrail, onBodyDropped: takeBaseline });
 
 // Suns, planet count, black holes and relativistic mode set initial conditions,
 // so they restart the run.
 // Display options (tracers) and time speed are read each frame and don't.
 elements.suns.addEventListener('change', reset);
-elements.numPlanets.addEventListener('input', () => {
+elements.numPlanets.addEventListener('change', () => {
     buildPlanetControls(planetHandlers);
     reset();
 });
 elements.blackHole.addEventListener('change', reset);
 elements.relativistic.addEventListener('change', reset);
-elements.pause.addEventListener('click', () => {
-    state.isPaused = !state.isPaused;
-});
+elements.pause.addEventListener('click', togglePause);
+elements.reset.addEventListener('click', reset);
+attachKeyboard({ onTogglePause: togglePause, onReset: reset });
 
 buildPlanetControls(planetHandlers);
 reset();

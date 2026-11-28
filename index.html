@@ -3,57 +3,94 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
     <title>Gravity Simulation</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <h1>Gravity Simulation</h1>
-    <div id="main-container">
-        <div id="stage"><canvas id="simulation"></canvas></div>
-        <div id="side-panel">
-            <h2>Diagnostics</h2>
-            <div id="diagnostics" title="Drift is measured since the last reset, merge or drag, so it shows integrator error only"></div>
-            <h2>Planet Controls</h2>
-            <div class="control-group">
-                <label for="numPlanets">Number of Planets:</label>
-                <input type="range" id="numPlanets" min="1" max="4" value="1">
-                <span id="numPlanetsValue">1</span>
-            </div>
-            <div id="planet-controls">
-                <!-- Planet-specific controls will be generated here -->
-            </div>
-        </div>
-    </div>
-    <div id="controls">
-        <div class="control-group">
-            <label for="bodies">Number of Suns:</label>
-            <select id="bodies">
-                <option value="1">1</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-            </select>
-        </div>
-        <div class="control-group">
-            <input type="checkbox" id="blackHole">
-            <label for="blackHole">Enable Black Hole</label>
-        </div>
-        <div class="control-group">
-            <input type="checkbox" id="relativistic" disabled>
-            <label for="relativistic" title="Paczyński–Wiita gravity near black holes: orbits inside 3 event-horizon radii are unstable and plunge">Relativistic</label>
-        </div>
-        <div class="control-group">
-            <input type="checkbox" id="whiteTracers">
-            <label for="whiteTracers">White Tracer Lines</label>
-        </div>
-        <div class="control-group">
-            <label for="timeSpeed">Time speed:</label>
+    <canvas id="simulation" aria-label="Simulation view: drag to pan, scroll to zoom, drag a body while paused to move it"></canvas>
+
+    <!-- Top left: title and one row per body -->
+    <section id="hud" class="panel" aria-label="Bodies">
+        <h1 class="brand">Gravity Sim</h1>
+        <ul id="bodyList" class="body-list"></ul>
+    </section>
+
+    <!-- Bottom left: conservation diagnostics -->
+    <details id="physics" class="panel">
+        <summary title="Drift is measured since the last reset, merge or drag, so it shows integrator error only">Physics</summary>
+        <div id="diagnostics" class="readout"></div>
+    </details>
+
+    <!-- Bottom centre: playback -->
+    <div id="transport" class="panel" role="group" aria-label="Playback">
+        <button id="pause" class="icon-button" aria-label="Pause" title="Pause (Space)">
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+        </button>
+        <button id="reset" class="icon-button" aria-label="Reset" title="Reset (R)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.33 4H8.5L5 4.5 1.5 9h2.07A9 9 0 1 0 12 3z"/></svg>
+        </button>
+        <label class="speed" title="Time speed ([ and ] keys)">
+            <span class="visually-hidden">Time speed</span>
             <input type="range" id="timeSpeed" min="-1" max="1" value="0" step="0.01">
-            <span id="timeSpeedValue">1.0×</span>
-        </div>
-        <div class="control-group">
-            <button id="pause">Pause/Resume</button>
-        </div>
+            <output id="timeSpeedValue" for="timeSpeed">1.0×</output>
+        </label>
+        <span id="simTime" class="sim-time" title="Simulation time, in steps">t 0</span>
     </div>
+
+    <!-- Right: controls -->
+    <details id="controls" class="panel" open>
+        <summary>Controls</summary>
+        <div class="controls-body">
+            <details class="section" open>
+                <summary>Scene</summary>
+                <div class="field">
+                    <span class="field-label" id="sunsLabel">Suns</span>
+                    <div id="suns" class="segmented" role="radiogroup" aria-labelledby="sunsLabel">
+                        <input type="radio" name="suns" id="suns1" value="1" checked><label for="suns1">1</label>
+                        <input type="radio" name="suns" id="suns2" value="2"><label for="suns2">2</label>
+                        <input type="radio" name="suns" id="suns3" value="3"><label for="suns3">3</label>
+                    </div>
+                </div>
+                <label class="switch">
+                    <input type="checkbox" id="blackHole" role="switch">
+                    <span class="track" aria-hidden="true"></span>
+                    <span>Black holes</span>
+                </label>
+                <label class="switch" title="Paczyński–Wiita gravity near black holes: orbits inside 3 horizon radii are unstable and plunge">
+                    <input type="checkbox" id="relativistic" role="switch" disabled>
+                    <span class="track" aria-hidden="true"></span>
+                    <span>Relativistic</span>
+                </label>
+            </details>
+
+            <details class="section" open>
+                <summary>Planets</summary>
+                <div class="field">
+                    <span class="field-label" id="planetsLabel">Count</span>
+                    <div id="numPlanets" class="segmented" role="radiogroup" aria-labelledby="planetsLabel">
+                        <input type="radio" name="planets" id="planets1" value="1" checked><label for="planets1">1</label>
+                        <input type="radio" name="planets" id="planets2" value="2"><label for="planets2">2</label>
+                        <input type="radio" name="planets" id="planets3" value="3"><label for="planets3">3</label>
+                        <input type="radio" name="planets" id="planets4" value="4"><label for="planets4">4</label>
+                    </div>
+                </div>
+                <div id="planet-controls"></div>
+            </details>
+
+            <details class="section">
+                <summary>Display</summary>
+                <label class="switch">
+                    <input type="checkbox" id="whiteTracers" role="switch">
+                    <span class="track" aria-hidden="true"></span>
+                    <span>Long white trails</span>
+                </label>
+                <p class="hint">Space pause · R reset · [ ] speed</p>
+            </details>
+        </div>
+    </details>
+
     <script type="module" src="src/main.js"></script>
 </body>
 </html>

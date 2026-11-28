@@ -90,20 +90,6 @@ function drawBody(ctx, body, zoom) {
     ctx.fill();
 }
 
-function drawInformation(ctx, bodies) {
-    ctx.font = '12px Arial';
-    let y = 20;
-    bodies.forEach((body, index) => {
-        ctx.fillStyle = body.isBlackHole ? `rgb(${BLACK_HOLE_GLOW})` : body.color;
-        ctx.fillText(`${body.name ?? `Body ${index + 1}`}:`, 10, y);
-        ctx.fillStyle = 'white';
-        ctx.fillText(`Mass: ${body.mass.toFixed(2)}`, 20, y + 15);
-        ctx.fillText(`Vel: (${body.velocity.x.toFixed(2)}, ${body.velocity.y.toFixed(2)})`, 20, y + 30);
-        ctx.fillText(`Pos: (${body.position.x.toFixed(2)}, ${body.position.y.toFixed(2)})`, 20, y + 45);
-        y += 60;
-    });
-}
-
 // view: { width, height, dpr }; width/height in CSS pixels.
 export function drawFrame(ctx, bodies, camera, options, view) {
     // Map CSS pixels to device pixels so drawing is sharp on high-DPI screens.
@@ -117,6 +103,4 @@ export function drawFrame(ctx, bodies, camera, options, view) {
     for (const body of bodies) drawTrail(ctx, body, options);
     for (const body of bodies) drawBody(ctx, body, camera.zoom);
     ctx.restore();
-
-    drawInformation(ctx, bodies);
 }
