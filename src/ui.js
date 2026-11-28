@@ -2,6 +2,7 @@
 // transport and keyboard, and mouse/camera input on the canvas.
 import { Vector, centreOfMass } from './physics.js';
 import { drawnRadius } from './render.js';
+import { bodyColor } from './star-render.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -12,6 +13,7 @@ export const elements = {
     blackHole: $('blackHole'),
     relativistic: $('relativistic'),
     whiteTracers: $('whiteTracers'),
+    starfield: $('starfield'),
     pause: $('pause'),
     reset: $('reset'),
     timeSpeed: $('timeSpeed'),
@@ -122,6 +124,7 @@ export function readSettings() {
 export function readDisplayOptions() {
     return {
         whiteTracers: elements.whiteTracers.checked,
+        starfield: elements.starfield.checked,
     };
 }
 
@@ -134,13 +137,13 @@ const fmt = (x, digits = 0) => x.toLocaleString('en-US', { maximumFractionDigits
 // the numbers update, so hover tooltips survive the 10-frame refresh.
 export function showHud(bodies) {
     const list = elements.bodyList;
-    const key = bodies.map((b) => `${b.name}|${b.color}|${b.isBlackHole}`).join(',');
+    const key = bodies.map((b) => `${b.name}|${bodyColor(b)}|${b.isBlackHole}`).join(',');
     if (list.dataset.key !== key) {
         list.dataset.key = key;
         list.innerHTML = bodies.map((b, index) => {
             const dot = b.isBlackHole
                 ? '<span class="dot hole"></span>'
-                : `<span class="dot" style="background:${b.color};color:${b.color}"></span>`;
+                : `<span class="dot" style="background:${bodyColor(b)};color:${bodyColor(b)}"></span>`;
             return `<li>${dot}<span class="name">${b.name ?? `Body ${index + 1}`}</span>`
                 + '<span class="num" title="Mass"><b>m</b><span data-f="m"></span></span>'
                 + '<span class="num" title="Speed"><b>v</b><span data-f="v"></span></span>'

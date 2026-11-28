@@ -1,6 +1,8 @@
 // Drawing and trail bookkeeping. Trails are visual state, so they live here
 // (keyed by body) rather than on the physics objects.
 import { SHADOW, drawBlackHole } from './blackhole-render.js';
+import { bodyColor, drawStar } from './star-render.js';
+import { drawStarfield } from './starfield.js';
 
 const TRAIL_LENGTH = { normal: 50, white: 200 };
 const BLACK_HOLE_TRAIL = 'rgb(255, 150, 60)';
@@ -33,7 +35,7 @@ export function clearTrail(body) {
 function trailColor(body, options) {
     if (options.whiteTracers) return 'white';
     if (body.isBlackHole) return BLACK_HOLE_TRAIL;
-    return body.color;
+    return bodyColor(body);
 }
 
 // Draws the trail segment by segment, fading from transparent (oldest) to opaque.
@@ -64,6 +66,10 @@ export function drawnRadius(body, zoom) {
 }
 
 function drawBody(ctx, body, zoom) {
+    if (body.isStar) {
+        drawStar(ctx, body, drawnRadius(body, zoom), zoom);
+        return;
+    }
     ctx.beginPath();
     ctx.arc(body.position.x, body.position.y, drawnRadius(body, zoom), 0, Math.PI * 2);
     ctx.fillStyle = body.color;
@@ -78,6 +84,7 @@ export function drawFrame(ctx, bodies, camera, options, view, time, relativistic
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     ctx.fillStyle = 'black';
     ctx.fillRect(0, 0, view.width, view.height);
+    if (options.starfield) drawStarfield(ctx, camera, view);
 
     ctx.save();
     ctx.translate(camera.x, camera.y);
