@@ -1,5 +1,5 @@
-// DOM controls: reading settings, planet cards, HUD and diagnostics readouts,
-// transport and keyboard, and mouse/camera input on the canvas.
+// DOM controls: reading settings, planet cards, HUD, inspector and diagnostics
+// readouts, transport and keyboard, and pointer/camera input on the canvas.
 import { Vector, centreOfMass } from './physics.js';
 import { drawnRadius } from './render.js';
 import { bodyColor } from './star-render.js';
@@ -22,6 +22,18 @@ export const elements = {
     overlayPotential: $('overlayPotential'),
     overlayGrid: $('overlayGrid'),
     pause: $('pause'),
+    direction: $('direction'),
+    stepOnce: $('stepOnce'),
+    inspector: $('inspector'),
+    inspectorDot: $('inspectorDot'),
+    inspectorName: $('inspectorName'),
+    inspectorClose: $('inspectorClose'),
+    inspectMass: $('inspectMass'),
+    inspectSpeed: $('inspectSpeed'),
+    inspectHeading: $('inspectHeading'),
+    inspectOrbit: $('inspectOrbit'),
+    inspectFollow: $('inspectFollow'),
+    inspectDelete: $('inspectDelete'),
     reset: $('reset'),
     timeSpeed: $('timeSpeed'),
     timeSpeedValue: $('timeSpeedValue'),
@@ -168,19 +180,31 @@ export function readDisplayOptions() {
 
 const fmt = (x, digits = 0) => x.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
+const dotHtml = (b) => (b.isBlackHole
+    ? '<span class="dot hole"></span>'
+    : `<span class="dot" style="background:${bodyColor(b)};color:${bodyColor(b)}"></span>`);
+
+// Clicking a row selects its body. The rows are indexed into the bodies last shown.
+let hudBodies = [];
+export function attachHudSelect(onSelect) {
+    elements.bodyList.addEventListener('click', (e) => {
+        const li = e.target.closest('li');
+        if (li) onSelect(hudBodies[[...elements.bodyList.children].indexOf(li)] ?? null);
+    });
+}
+
 // One row per body: colour dot, name, mass, speed and distance from the centre of mass.
 // Rows are rebuilt only when the set of bodies (or a colour) changes; otherwise just
 // the numbers update, so hover tooltips survive the 10-frame refresh.
-export function showHud(bodies) {
+export function showHud(bodies, selected = null) {
+    hudBodies = bodies;
     const list = elements.bodyList;
     const key = bodies.map((b) => `${b.name}|${bodyColor(b)}|${b.isBlackHole}`).join(',');
     if (list.dataset.key !== key) {
         list.dataset.key = key;
         list.innerHTML = bodies.map((b, index) => {
-            const dot = b.isBlackHole
-                ? '<span class="dot hole"></span>'
-                : `<span class="dot" style="background:${bodyColor(b)};color:${bodyColor(b)}"></span>`;
-            return `<li>${dot}<span class="name">${b.name ?? `Body ${index + 1}`}</span>`
+            const dot = dotHtml(b);
+            return `<li title="Click to inspect">${dot}<span class="name">${b.name ?? `Body ${index + 1}`}</span>`
                 + '<span class="num" title="Mass"><b>m</b><span data-f="m"></span></span>'
                 + '<span class="num" title="Speed"><b>v</b><span data-f="v"></span></span>'
                 + '<span class="num" title="Distance from the centre of mass"><b>r</b><span data-f="r"></span></span></li>';
@@ -190,10 +214,74 @@ export function showHud(bodies) {
     const com = centreOfMass(bodies);
     bodies.forEach((b, i) => {
         const li = list.children[i];
+        li.classList.toggle('selected', b === selected);
         li.querySelector('[data-f="m"]').textContent = fmt(b.mass);
         li.querySelector('[data-f="v"]').textContent = fmt(b.velocity.magnitude, 2);
         li.querySelector('[data-f="r"]').textContent = fmt(b.position.subtract(com.position).magnitude);
     });
+}
+
+// --- Inspector ---
+
+const RAD = 180 / Math.PI;
+
+// Shows the selected body (or hides the panel for null). orbit is orbitalElements(),
+// or null. Fields being edited (focused) are left alone so typing isn't overwritten.
+export function showInspector(body, orbit, following) {
+    const el = elements;
+    el.inspector.hidden = !body;
+    if (!body) return;
+    el.inspectorDot.className = body.isBlackHole ? 'dot hole' : 'dot';
+    el.inspectorDot.style.background = body.isBlackHole ? '' : bodyColor(body);
+    el.inspectorDot.style.color = body.isBlackHole ? '' : bodyColor(body);
+    el.inspectorName.textContent = body.name ?? 'Body';
+    // A field just committed (Enter) still has focus but gets the applied value back,
+    // so a rejected entry (e.g. mass 0) doesn't stay on screen.
+    const set = (input, value) => {
+        if (document.activeElement !== input || input.dataset.committed) {
+            input.value = String(Number(value.toPrecision(4)));
+            delete input.dataset.committed;
+        }
+    };
+    set(el.inspectMass, body.mass);
+    set(el.inspectSpeed, body.velocity.magnitude);
+    // Screen y points down, so atan2 gives degrees clockwise from the +x axis.
+    set(el.inspectHeading, ((Math.atan2(body.velocity.y, body.velocity.x) * RAD) + 360) % 360);
+
+    const row = (label, value) => `<div class="row"><span class="label">${label}</span><span>${value}</span></div>`;
+    if (!orbit) {
+        el.inspectOrbit.innerHTML = row('Orbit', 'alone');
+    } else {
+        const name = orbit.primary.name ?? 'body';
+        el.inspectOrbit.innerHTML = row('Primary', name)
+            + row('Distance', fmt(orbit.distance))
+            + (orbit.bound
+                ? row('Period', `${fmt(orbit.period)} steps`)
+                    + row('Eccentricity', fmt(orbit.eccentricity, 3))
+                : row('Orbit', 'unbound'));
+    }
+    el.inspectFollow.textContent = following ? 'Unfollow' : 'Follow';
+    el.inspectFollow.setAttribute('aria-pressed', String(following));
+}
+
+// onEdit({ mass } | { speed } | { heading }) with the new number (heading in degrees);
+// onClose(), onFollow() (toggles), onDelete().
+export function attachInspector({ onEdit, onClose, onFollow, onDelete }) {
+    const el = elements;
+    // Mass must be positive and speed non-negative; anything else is ignored, and the
+    // field shows the body's actual value again.
+    const edit = (input, key) => input.addEventListener('change', () => {
+        const v = parseFloat(input.value);
+        input.dataset.committed = '1';
+        if (Number.isFinite(v)) onEdit({ [key]: v });
+        else onEdit({});
+    });
+    edit(el.inspectMass, 'mass');
+    edit(el.inspectSpeed, 'speed');
+    edit(el.inspectHeading, 'heading');
+    el.inspectorClose.addEventListener('click', onClose);
+    el.inspectFollow.addEventListener('click', onFollow);
+    el.inspectDelete.addEventListener('click', onDelete);
 }
 
 export function showTime(time) {
@@ -226,17 +314,25 @@ export function showPaused(isPaused) {
     elements.pause.title = isPaused ? 'Play (Space)' : 'Pause (Space)';
 }
 
-// Space: pause/resume · R: reset · [ / ]: slower/faster.
+export function showDirection(reversed) {
+    elements.direction.setAttribute('aria-pressed', String(reversed));
+    elements.direction.setAttribute('aria-label', reversed ? 'Run forwards' : 'Run backwards');
+    elements.direction.title = reversed ? 'Run forwards (,)' : 'Reverse time (,)';
+}
+
+// Space: pause/resume · . step · , reverse · R: reset · [ / ]: slower/faster ·
+// F: follow the selected body · Escape: clear the selection.
 // Space normally pauses, even when a control still has focus from a mouse click
 // (otherwise it would re-toggle the switch or re-press the button just clicked).
 // Only a control reached by keyboard keeps Space, so keyboard users can still
-// activate it. The page has no text fields, so the other keys always work.
+// activate it. In the inspector's number fields, keys type as normal; Escape leaves
+// the field.
 //
 // How a control got focus is tracked by hand: :focus-visible can't tell, because
 // browsers turn it on for the focused element as soon as any key is pressed.
 const CONTROLS = 'input, select, textarea, button, summary';
 const NAVIGATION_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
-export function attachKeyboard({ onTogglePause, onReset }) {
+export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFollow, onEscape }) {
     let lastInput = 'pointer';
     let focusedByKeyboard = false;
     document.addEventListener('pointerdown', () => { lastInput = 'pointer'; }, true);
@@ -247,6 +343,10 @@ export function attachKeyboard({ onTogglePause, onReset }) {
 
     document.addEventListener('keydown', (e) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.target.matches?.('input[type="number"], input[type="text"]')) {
+            if (e.key === 'Escape') e.target.blur();
+            return;
+        }
         if (e.code === 'Space') {
             if (e.repeat) return;
             if (e.target.closest(CONTROLS) && focusedByKeyboard) return;
@@ -258,64 +358,159 @@ export function attachKeyboard({ onTogglePause, onReset }) {
             nudgeTimeSpeed(-1);
         } else if (e.key === ']') {
             nudgeTimeSpeed(1);
+        } else if (e.key === '.') {
+            onStep();
+        } else if (e.key === ',' && !e.repeat) {
+            onReverse();
+        } else if ((e.key === 'f' || e.key === 'F') && !e.repeat) {
+            onFollow();
+        } else if (e.key === 'Escape') {
+            onEscape();
         }
     });
 }
 
-// --- Canvas: pan, zoom, drag ---
+// --- Canvas: pan, zoom, pinch, select, drag ---
 
-// Pan (drag), zoom (wheel, centred on the cursor), and drag-a-body-while-paused.
-// state: { bodies, camera, isPaused, selectedBody }, read live on each event.
-// onBodyPicked(body) fires when a body is picked up, so its old trail can be cleared;
-// onBodyDropped(body) when it's released, since moving it changed the system's energy.
-export function attachCanvasControls(canvas, state, { onBodyPicked, onBodyDropped }) {
-    const mouse = { x: 0, y: 0, isDown: false };
-    const toWorld = (e) => new Vector(
-        (e.offsetX - state.camera.x) / state.camera.zoom,
-        (e.offsetY - state.camera.y) / state.camera.zoom,
-    );
+const CLICK_SLOP = 4;   // px a press can move and still count as a click
+const PICK_SLOP = 6;    // extra px around a body that still picks it (fingers are blunt)
 
-    canvas.addEventListener('mousedown', (e) => {
-        mouse.isDown = true;
-        mouse.x = e.offsetX;
-        mouse.y = e.offsetY;
+// Pointer input (mouse, pen and touch) on the canvas:
+// - drag empty space (or anything while running) to pan; two fingers pinch-zoom;
+// - wheel zooms about the cursor;
+// - a click (press and release without moving) selects the body under it, or clears;
+// - while paused, dragging a body moves it.
+// state: { bodies, camera, isPaused, dragging }, read live on each event.
+// Callbacks: onSelect(body | null); onBodyPicked(body) when a drag starts (its old
+// trail is cleared); onBodyDropped(body) at release (moving it changed the energy);
+// onPan() when the user pans (which stops following a body).
+export function attachCanvasControls(canvas, state, { onSelect, onBodyPicked, onBodyDropped, onPan }) {
+    const pointers = new Map(); // pointerId -> { x, y } in CSS px
+    let gesture = null;
+    const cam = state.camera;
+    const toWorld = (x, y) => new Vector((x - cam.x) / cam.zoom, (y - cam.y) / cam.zoom);
 
-        if (state.isPaused) {
-            const mousePos = toWorld(e);
-            for (const body of state.bodies) {
-                if (mousePos.subtract(body.position).magnitude < drawnRadius(body, state.camera.zoom)) {
-                    state.selectedBody = body;
-                    onBodyPicked(body);
-                    mouse.isDown = false; // don't pan the camera
-                    return;
-                }
+    // The nearest body whose drawn disc (plus a little slop) contains the point.
+    function bodyAt(x, y) {
+        const p = toWorld(x, y);
+        let found = null;
+        let best = Infinity;
+        for (const body of state.bodies) {
+            const d = p.subtract(body.position).magnitude;
+            if (d < drawnRadius(body, cam.zoom) + PICK_SLOP / cam.zoom && d < best) {
+                best = d;
+                found = body;
             }
         }
-    });
+        return found;
+    }
 
-    canvas.addEventListener('mouseup', () => {
-        mouse.isDown = false;
-        if (state.selectedBody) onBodyDropped(state.selectedBody);
-        state.selectedBody = null;
-    });
+    // Scales the camera about a screen point, so the world point under it stays put.
+    function zoomAbout(x, y, factor) {
+        cam.x = x - (x - cam.x) * factor;
+        cam.y = y - (y - cam.y) * factor;
+        cam.zoom *= factor;
+    }
 
-    canvas.addEventListener('mousemove', (e) => {
-        if (state.selectedBody && state.isPaused) {
-            state.selectedBody.position = toWorld(e);
-        } else if (mouse.isDown) {
-            state.camera.x += e.offsetX - mouse.x;
-            state.camera.y += e.offsetY - mouse.y;
-            mouse.x = e.offsetX;
-            mouse.y = e.offsetY;
+    const pinchOf = () => {
+        const [a, b] = [...pointers.values()];
+        return { dist: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    };
+
+    function endDrag() {
+        if (gesture?.kind === 'drag') {
+            state.dragging = null;
+            if (gesture.moved) onBodyDropped(gesture.body);
+        }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        canvas.setPointerCapture(e.pointerId);
+        pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+        if (pointers.size === 2) {
+            endDrag();
+            gesture = { kind: 'pinch', travel: 0, ...pinchOf() };
+            return;
+        }
+        if (pointers.size > 2) return;
+        const body = bodyAt(e.offsetX, e.offsetY);
+        gesture = {
+            kind: body && state.isPaused ? 'drag' : 'pan',
+            body,
+            startX: e.offsetX,
+            startY: e.offsetY,
+            lastX: e.offsetX,
+            lastY: e.offsetY,
+            moved: false,
+        };
+        if (gesture.kind === 'drag') {
+            // Keep the grab point under the pointer (no jump to the body's centre).
+            gesture.offset = body.position.subtract(toWorld(e.offsetX, e.offsetY));
         }
     });
+
+    canvas.addEventListener('pointermove', (e) => {
+        const p = pointers.get(e.pointerId);
+        if (!p || !gesture) return;
+        p.x = e.offsetX;
+        p.y = e.offsetY;
+
+        if (gesture.kind === 'pinch') {
+            if (pointers.size !== 2) return;
+            const now = pinchOf();
+            if (gesture.dist > 0) zoomAbout(now.x, now.y, now.dist / gesture.dist);
+            cam.x += now.x - gesture.x;
+            cam.y += now.y - gesture.y;
+            // A pure zoom keeps following (like the wheel); moving the fingers pans.
+            gesture.travel += Math.hypot(now.x - gesture.x, now.y - gesture.y);
+            if (gesture.travel > CLICK_SLOP) onPan();
+            Object.assign(gesture, now);
+            return;
+        }
+
+        if (!gesture.moved && Math.hypot(e.offsetX - gesture.startX, e.offsetY - gesture.startY) > CLICK_SLOP) {
+            gesture.moved = true;
+            if (gesture.kind === 'drag') {
+                state.dragging = gesture.body;
+                onBodyPicked(gesture.body);
+            }
+        }
+        if (gesture.kind === 'drag') {
+            if (gesture.moved && state.isPaused) {
+                gesture.body.position = toWorld(e.offsetX, e.offsetY).add(gesture.offset);
+            }
+        } else {
+            cam.x += e.offsetX - gesture.lastX;
+            cam.y += e.offsetY - gesture.lastY;
+            if (gesture.moved) onPan();
+        }
+        gesture.lastX = e.offsetX;
+        gesture.lastY = e.offsetY;
+    });
+
+    function release(e, cancelled) {
+        if (!pointers.delete(e.pointerId) || !gesture) return;
+        if (gesture.kind === 'pinch') {
+            if (pointers.size >= 2) {
+                // A third finger lifted: restart the pinch from the two still down.
+                if (pointers.size === 2) gesture = { kind: 'pinch', travel: gesture.travel, ...pinchOf() };
+                return;
+            }
+            // Lifting one finger of a pinch carries on as a pan with the other one.
+            const rest = [...pointers.values()][0];
+            gesture = rest ? { kind: 'pan', lastX: rest.x, lastY: rest.y, moved: true } : null;
+            return;
+        }
+        if (!gesture.moved && !cancelled) onSelect(gesture.body);
+        endDrag();
+        gesture = null;
+    }
+    canvas.addEventListener('pointerup', (e) => release(e, false));
+    canvas.addEventListener('pointercancel', (e) => release(e, true));
 
     canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
-        // Scale the camera offset about the cursor so the point under it stays put.
-        const factor = e.deltaY > 0 ? 0.9 : 1.1;
-        state.camera.x = e.offsetX - (e.offsetX - state.camera.x) * factor;
-        state.camera.y = e.offsetY - (e.offsetY - state.camera.y) * factor;
-        state.camera.zoom *= factor;
-    });
+        zoomAbout(e.offsetX, e.offsetY, e.deltaY > 0 ? 0.9 : 1.1);
+    }, { passive: false });
 }

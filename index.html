@@ -10,12 +10,35 @@
 <body>
     <!-- GPU-drawn, lensed starfield under the 2D scene (when WebGL2 is available) -->
     <canvas id="sky" aria-hidden="true"></canvas>
-    <canvas id="simulation" aria-label="Simulation view: drag to pan, scroll to zoom, drag a body while paused to move it"></canvas>
+    <canvas id="simulation" aria-label="Simulation view: drag to pan, scroll or pinch to zoom, click a body to inspect it, drag a body while paused to move it"></canvas>
 
     <!-- Top left: title and one row per body -->
     <section id="hud" class="panel" aria-label="Bodies">
         <h1 class="brand">Gravity Sim</h1>
         <ul id="bodyList" class="body-list"></ul>
+        <!-- Shown when a body is selected (click it, or its row above) -->
+        <div id="inspector" class="inspector" hidden>
+            <div class="inspector-head">
+                <span id="inspectorDot" class="dot"></span>
+                <span id="inspectorName" class="name"></span>
+                <button id="inspectorClose" class="icon-button small" aria-label="Close inspector" title="Close (Esc)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></svg>
+                </button>
+            </div>
+            <div class="inspector-grid">
+                <label for="inspectMass">Mass</label>
+                <input type="number" id="inspectMass" min="0.01" step="any">
+                <label for="inspectSpeed">Speed</label>
+                <input type="number" id="inspectSpeed" min="0" step="any">
+                <label for="inspectHeading" title="Direction of motion, degrees clockwise from the +x axis (screen right)">Heading°</label>
+                <input type="number" id="inspectHeading" step="any">
+            </div>
+            <div id="inspectOrbit" class="readout"></div>
+            <div class="inspector-actions">
+                <button id="inspectFollow" class="text-button" title="Keep this body centred (F)">Follow</button>
+                <button id="inspectDelete" class="text-button danger">Delete</button>
+            </div>
+        </div>
     </section>
 
     <!-- Bottom left: conservation diagnostics -->
@@ -26,9 +49,15 @@
 
     <!-- Bottom centre: playback -->
     <div id="transport" class="panel" role="group" aria-label="Playback">
+        <button id="direction" class="icon-button" aria-label="Run backwards" aria-pressed="false" title="Reverse time (,)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10V4l5 5-5 5v-3H7zM17 17H7v3l-5-5 5-5v3h10z"/></svg>
+        </button>
         <button id="pause" class="icon-button" aria-label="Pause" title="Pause (Space)">
             <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
             <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+        </button>
+        <button id="stepOnce" class="icon-button" aria-label="Step once" title="Step once and pause (.)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13a1 1 0 0 0 1.5.86L15 14v4h3V6h-3v4L6.5 4.64A1 1 0 0 0 5 5.5z"/></svg>
         </button>
         <button id="reset" class="icon-button" aria-label="Reset" title="Reset (R)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.33 4H8.5L5 4.5 1.5 9h2.07A9 9 0 1 0 12 3z"/></svg>
@@ -127,7 +156,7 @@
                     <span class="track" aria-hidden="true"></span>
                     <span>Spacetime grid</span>
                 </label>
-                <p class="hint">Space pause · R reset · [ ] speed</p>
+                <p class="hint">Space pause · . step · , reverse · R reset · [ ] speed · F follow · Esc deselect. Reversing retraces orbits, but merges stay merged.</p>
             </details>
         </div>
     </details>

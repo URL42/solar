@@ -122,7 +122,8 @@ export function substepCount(bodies, params = SIM) {
             if (t < minTime) minTime = t;
         }
     }
-    const n = Math.ceil(params.dt / (params.substepAccuracy * minTime));
+    // |dt|: running backwards (negative dt) needs the same resolution as forwards.
+    const n = Math.ceil(Math.abs(params.dt) / (params.substepAccuracy * minTime));
     return Math.min(Math.max(n, 1), params.maxSubsteps);
 }
 
@@ -175,10 +176,16 @@ function substep(bodies, h, params) {
 
 // One step of length params.dt, split into adaptive substeps. Returns the surviving
 // bodies and how many substeps were used (shown in the diagnostics panel).
-export function step(bodies, params = SIM) {
+//
+// A negative dt runs time backwards. Leapfrog is time-symmetric, so a backwards step
+// exactly undoes a forwards one (up to rounding) — but only with the same number of
+// substeps. The count is chosen from the state at the start of a step, which differs
+// between the two directions, so the caller passes the forwards step's count back in
+// (`substeps`) to retrace a path exactly. Merges can't be undone either way.
+export function step(bodies, params = SIM, substeps = undefined) {
     // Recompute first: bodies may be new, merged or dragged since the last step.
     computeAccelerations(bodies, params);
-    const n = substepCount(bodies, params);
+    const n = substeps ?? substepCount(bodies, params);
     const h = params.dt / n;
     let survivors = bodies;
     for (let k = 0; k < n; k++) survivors = substep(survivors, h, params);
@@ -247,4 +254,51 @@ export function centreOfMass(bodies) {
         v = v.add(b.velocity.multiply(b.mass));
     }
     return { mass: m, position: p.multiply(1 / m), velocity: v.multiply(1 / m) };
+}
+
+// --- Orbits ---
+
+// The body pulling hardest on `body` (largest G·m / r²), or null if it's alone.
+export function primaryOf(body, bodies) {
+    let primary = null;
+    let best = 0;
+    for (const other of bodies) {
+        if (other === body) continue;
+        const r2 = (other.position.x - body.position.x) ** 2 + (other.position.y - body.position.y) ** 2;
+        const pull = other.mass / Math.max(r2, 1e-12);
+        if (pull > best) { best = pull; primary = other; }
+    }
+    return primary;
+}
+
+// Two-body (Keplerian, Newtonian) orbit of `body` relative to its primary: the
+// osculating orbit it would follow if every other body vanished. Ignores softening
+// and Paczyński–Wiita, which matter only very close in.
+// Returns null when alone, else { primary, distance, bound } plus, when bound,
+// { semiMajor, eccentricity, period } (period in simulation steps).
+export function orbitalElements(body, bodies, params = SIM) {
+    const primary = primaryOf(body, bodies);
+    if (!primary) return null;
+    const rx = body.position.x - primary.position.x;
+    const ry = body.position.y - primary.position.y;
+    const vx = body.velocity.x - primary.velocity.x;
+    const vy = body.velocity.y - primary.velocity.y;
+    const r = Math.hypot(rx, ry);
+    const v2 = vx * vx + vy * vy;
+    const mu = params.G * (body.mass + primary.mass);
+    const energy = v2 / 2 - mu / r; // specific orbital energy
+    if (!(energy < 0)) return { primary, distance: r, bound: false };
+    const semiMajor = -mu / (2 * energy);
+    // Eccentricity vector: ((v² − μ/r)·r − (r·v)·v) / μ
+    const rv = rx * vx + ry * vy;
+    const ex = ((v2 - mu / r) * rx - rv * vx) / mu;
+    const ey = ((v2 - mu / r) * ry - rv * vy) / mu;
+    return {
+        primary,
+        distance: r,
+        bound: true,
+        semiMajor,
+        eccentricity: Math.hypot(ex, ey),
+        period: 2 * Math.PI * Math.sqrt(semiMajor ** 3 / mu),
+    };
 }

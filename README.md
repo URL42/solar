@@ -26,12 +26,23 @@ Known bugs that aren't fixed yet can be recorded as `todo` tests: they run, but 
 The canvas fills the window, with panels floating over it:
 
 - **Bodies** (top left): each body's name, mass `m`, speed `v`, and distance `r` from
-  the centre of mass. Narrow screens show names only.
+  the centre of mass. Narrow screens show names only. Click a row (or the body itself)
+  to select it and open the **inspector**:
+  - **Edit:** mass, speed and heading.
+  - **Orbit:** the body's primary (whatever pulls on it hardest), the distance to it,
+    and its two-body orbital period and eccentricity, or "unbound".
+  - **Follow:** keeps the body centred on screen. Panning stops following.
+  - **Delete:** removes the body.
 - **Physics** (bottom left, collapsible; hidden on screens narrower than 1000 px): total energy, angular momentum and momentum,
   with how far each has drifted since the last reset, merge or drag. Merges and drags
   change the real totals, so the drift shown is the integrator's error alone.
-- **Play bar** (bottom centre): pause/play, reset, time speed (0.1×–10×; the simulation
-  runs at the same rate on any display), and simulation time.
+- **Play bar** (bottom centre):
+  - Reverse: runs time backwards, and orbits retrace their paths. Merges stay merged.
+  - Pause/play.
+  - Step once.
+  - Reset.
+  - Time speed, 0.1×–10×. The simulation runs at the same rate on any display.
+  - Simulation time.
 - **Controls** (right; below 1000 px wide, a bottom sheet above the play bar, starting collapsed):
   - **Scene:**
     - **Suns:** 1, 2 (circular binary) or 3 (the figure-eight three-body orbit).
@@ -63,9 +74,19 @@ The canvas fills the window, with panels floating over it:
         equal potential; each pair of lines is twice as deep as the last.
       - **Spacetime grid:** the "rubber sheet" picture. It's a visual metaphor, not a
         measurement.
-- **Canvas:** drag to pan, scroll to zoom around the cursor. While paused, drag a body
-  to move it.
-- **Keyboard:** `Space` pause/play · `R` reset · `[` / `]` slower/faster.
+- **Canvas:** works with mouse or touch.
+  - Drag to pan.
+  - Scroll or pinch to zoom.
+  - Click a body to select it.
+  - While paused, drag a body to move it.
+- **Keyboard:**
+  - `Space` pause/play
+  - `.` step once
+  - `,` reverse
+  - `R` reset
+  - `[` / `]` slower/faster
+  - `F` follow the selected body
+  - `Esc` deselect
 
 Collisions flash, and a body swallowed by a black hole spirals in as a fading streak
 while the photon ring flares.
@@ -77,6 +98,10 @@ restarts the simulation.
 ## Physics
 
 - Leapfrog (kick-drift-kick) integration with a fixed timestep, independent of frame rate.
+- Reverse playback runs the same integrator with a negative timestep. Leapfrog is
+  time-symmetric, and each step replays the substep count it used going forwards, so
+  the path is retraced exactly (to rounding). This holds back to the last reset,
+  drag, edit or merge.
 - Each step is split into more substeps during close encounters.
 - Plummer-softened gravity; each pair's force is computed once.
 - Bodies have constant density (radius ∝ mass^(1/3)) and are drawn at a minimum size

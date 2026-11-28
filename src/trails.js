@@ -5,7 +5,9 @@ import { bodyColor } from './star-render.js';
 const MAX_LENGTH = 400;            // steps of history kept (the slider's maximum)
 const BLACK_HOLE_TRAIL = 'rgb(255, 150, 60)';
 
-const trails = new WeakMap(); // body -> [{ x, y, vx, vy, t }], oldest first
+// body -> [{ x, y, vx, vy, t }], oldest first. In reverse playback t decreases along
+// the list; trails are cleared when the direction changes, so a list never mixes both.
+let trails = new WeakMap();
 
 function trailFor(body) {
     let t = trails.get(body);
@@ -21,7 +23,7 @@ export function recordTrails(bodies, time) {
     for (const body of bodies) {
         const t = trailFor(body);
         t.push({ x: body.position.x, y: body.position.y, vx: body.velocity.x, vy: body.velocity.y, t: time });
-        while (t.length && t[0].t < time - MAX_LENGTH) t.shift();
+        while (t.length && Math.abs(time - t[0].t) > MAX_LENGTH) t.shift();
     }
 }
 
@@ -32,6 +34,10 @@ export function trailPoints(body) {
 
 export function clearTrail(body) {
     trails.delete(body);
+}
+
+export function clearAllTrails() {
+    trails = new WeakMap();
 }
 
 // Speed colour: log scale from cool blue (≈0.5) through green and yellow to hot red (≈30),
@@ -67,12 +73,14 @@ function fixedColor(body, mode) {
 // positions with the recorded velocities (Bézier controls P₀ + v₀·h/3 and P₁ − v₁·h/3),
 // so even an orbit only ~12 steps long draws as a smooth curve. The last segment runs
 // to the body's current state, closing the gap to the body. Older segments fade.
+// Works in either time direction: in reverse, h is negative, which correctly puts
+// the Bézier controls behind each point along the (backwards) path.
 function drawTrail(ctx, body, options, time) {
     const length = options.trailLength;
-    const from = time - length;
+    const age = (p) => Math.abs(time - p.t);
     const recorded = trailFor(body);
     let start = recorded.length;
-    while (start > 0 && recorded[start - 1].t >= from) start--;
+    while (start > 0 && age(recorded[start - 1]) <= length) start--;
     const points = recorded.slice(start);
     if (!points.length) return;
     points.push({ x: body.position.x, y: body.position.y, vx: body.velocity.x, vy: body.velocity.y, t: time });
@@ -84,8 +92,8 @@ function drawTrail(ctx, body, options, time) {
         const p0 = points[i - 1];
         const p1 = points[i];
         const h = (p1.t - p0.t) / 3;
-        if (h <= 0) continue;
-        ctx.globalAlpha = Math.min(1, Math.max(0, (p1.t - from) / length));
+        if (h === 0) continue;
+        ctx.globalAlpha = Math.min(1, Math.max(0, 1 - age(p1) / length));
         if (!fixed) ctx.strokeStyle = speedColor(Math.hypot(p0.vx + p1.vx, p0.vy + p1.vy) / 2);
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);

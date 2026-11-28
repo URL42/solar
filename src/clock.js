@@ -12,11 +12,20 @@ export class Clock {
         this.speed = 1;       // simulation steps per real step-time (1 = 60 steps/s)
         this.accumulator = 0; // fractional steps carried over to the next frame
         this.time = 0;        // simulation time elapsed, in step units
+        this.direction = 1;   // 1 forwards, −1 backwards (reverse playback)
     }
 
+    // Reset also returns to forward time.
     reset() {
         this.accumulator = 0;
         this.time = 0;
+        this.direction = 1;
+    }
+
+    // One extra step on request (the step button), in the current direction.
+    single() {
+        this.time += this.params.dt * this.direction;
+        return 1;
     }
 
     // Returns how many steps to run for a frame that took `elapsedSeconds`.
@@ -30,7 +39,7 @@ export class Clock {
             steps = this.params.maxStepsPerFrame;
             this.accumulator = 0;
         }
-        this.time += steps * this.params.dt;
+        this.time += steps * this.params.dt * this.direction;
         return steps;
     }
 }

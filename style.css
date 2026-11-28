@@ -51,6 +51,11 @@ body {
     background: var(--bg);
 }
 
+/* Pointer events handle panning and pinching; stop the browser scrolling/zooming. */
+#simulation {
+    touch-action: none;
+}
+
 /* Transparent, so the lensed sky underneath shows through when it's active. */
 #simulation {
     background: transparent;
@@ -177,6 +182,122 @@ details[open] > summary::after {
     font-weight: 400;
     color: var(--faint);
     margin-right: 3px;
+}
+
+.body-list li {
+    cursor: pointer;
+    border-radius: 6px;
+}
+
+.body-list li:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.body-list li.selected {
+    background: var(--accent-soft);
+}
+
+/* Inspector: inside the HUD, below the body list. */
+.inspector {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.inspector[hidden] {
+    display: none;
+}
+
+.inspector-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+}
+
+.inspector-head .name {
+    flex: 1;
+}
+
+.inspector .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    box-shadow: 0 0 6px currentColor;
+}
+
+.inspector .dot.hole {
+    background: #000;
+    border: 1.5px solid var(--glow);
+    color: var(--glow);
+}
+
+.icon-button.small {
+    width: 24px;
+    height: 24px;
+}
+
+.icon-button.small svg {
+    width: 14px;
+    height: 14px;
+}
+
+.inspector-grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 10px;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.inspector-grid label {
+    color: var(--muted);
+}
+
+.inspector-grid input {
+    width: 100%;
+    padding: 3px 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.3);
+    color: var(--text);
+    font: 12px var(--mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.inspector-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.text-button {
+    padding: 4px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.text-button:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.text-button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: rgba(143, 179, 255, 0.35);
+}
+
+.text-button.danger:hover {
+    background: rgba(255, 90, 90, 0.15);
+    border-color: rgba(255, 90, 90, 0.4);
+}
+
+#direction[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
 }
 
 /* --- Physics (bottom left) --- */
@@ -578,6 +699,17 @@ input[type="range"]::-moz-range-thumb {
         display: none;
     }
 
+    /* The inspector replaces the list while a body is selected (close it to go back). */
+    #hud:has(.inspector:not([hidden])) .body-list {
+        display: none;
+    }
+
+    #hud:has(.inspector:not([hidden])) .inspector {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: 0;
+    }
+
     #physics {
         display: none;
     }
@@ -601,5 +733,21 @@ input[type="range"]::-moz-range-thumb {
         bottom: calc(var(--edge) + 60px);
         width: auto;
         max-height: 55vh;
+    }
+}
+
+/* Phones: four transport buttons plus the speed slider need the room. */
+@media (max-width: 480px) {
+    #transport {
+        gap: 4px;
+        padding: 6px 8px;
+    }
+
+    .speed input {
+        width: 80px;
+    }
+
+    .sim-time {
+        display: none;
     }
 }
