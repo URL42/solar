@@ -16,6 +16,10 @@ export const elements = {
     trailLengthValue: $('trailLengthValue'),
     trailColor: $('trailColor'), // radio group container
     starfield: $('starfield'),
+    overlayVelocity: $('overlayVelocity'),
+    overlayAcceleration: $('overlayAcceleration'),
+    overlayPotential: $('overlayPotential'),
+    overlayGrid: $('overlayGrid'),
     pause: $('pause'),
     reset: $('reset'),
     timeSpeed: $('timeSpeed'),
@@ -135,6 +139,12 @@ export function readSettings() {
 export function readDisplayOptions() {
     return {
         starfield: elements.starfield.checked,
+        overlays: {
+            velocity: elements.overlayVelocity.checked,
+            acceleration: elements.overlayAcceleration.checked,
+            potential: elements.overlayPotential.checked,
+            grid: elements.overlayGrid.checked,
+        },
         trailLength: parseFloat(elements.trailLength.value),
         trailColor: elements.trailColor.querySelector('input:checked').value,
     };
