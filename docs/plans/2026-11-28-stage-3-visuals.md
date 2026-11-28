@@ -187,3 +187,41 @@ this view, and lensing is deferred.
   - Every keyboard shortcut works, including Space on a focused button.
   - The Pause, Reset and collapse controls work.
   - No console errors.
+
+## 3b implementation notes (2026-11-28)
+
+- **Motion blur from physics:** each frame, a particle advances by `ω·Δt`, with
+  `ω = √(G·M / r³)` and `Δt` the simulation time since the last frame. The angle
+  it swept is drawn as its arc (capped at 0.9 rad, with a short minimum).
+  - The inner edge streaks, the outer edge shows separate particles, and pausing
+    sharpens every particle to a dot.
+  - At 10× speed the disk blurs into rings.
+  - No separate animation clock: the disk follows pause, reset and time speed for
+    free.
+- **Drawing:** particles are batched into 8 temperature bands, each drawn as one
+  path, so a hole costs about 8 strokes rather than 400.
+- **Brightness:** opacity per band is `0.25 + 0.75·T⁴`, after emitted flux ∝ T⁴.
+- **Draw order:**
+  - Halo, disk and photon ring use additive (`lighter`) blending.
+  - The shadow is drawn normally, so it stays pure black.
+  - Black holes are drawn before all other bodies, so planets always appear on top.
+- **Rotation direction:** the disk turns the same way as the planets, clockwise on
+  screen because canvas y points down.
+- **Merges:** a disk is rebuilt when its hole's horizon changes.
+- **Measured:** three holes (1,200 particles) at DPR 2 take 0.60 ms median and
+  1.30 ms at the 95th percentile per frame.
+- **Look approved** by the user from screenshots, 2026-11-28: single hole
+  (relativistic, zoomed), paused, binary, and the figure-eight of holes.
+- **Review fixes:**
+  - A rounding edge put about 0.09% of particles into band −1 (stored as 255), so
+    they were never drawn. The band floor is now the exact outer-edge temperature,
+    with a clamp.
+  - When a hole swallows a planet its disk is scaled to the new horizon, not
+    rebuilt at random, which made the whole disk visibly jump.
+  - In relativistic mode the disk uses the PW circular speed
+    `√(G·M·r) / (r·(r − r_s))`, up to 1.5× the Keplerian speed at 3 r_s. It now
+    matches the orbits the physics produces.
+  - A black hole is picked at its shadow radius, so what you see is what you can
+    grab. Before, only the much smaller horizon could be clicked.
+- **Still to do:** polygonal trails on very fast inner orbits are in the backlog
+  for the trail work later in Stage 3.

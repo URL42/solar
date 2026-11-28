@@ -103,7 +103,7 @@ function animate(now) {
             if (state.bodies.length !== before) takeBaseline();
         }
     }
-    drawFrame(ctx, state.bodies, state.camera, options, view);
+    drawFrame(ctx, state.bodies, state.camera, options, view, clock.time, state.params.relativistic);
     if (frame++ % READOUTS_EVERY === 0) updateReadouts();
     requestAnimationFrame(animate);
 }

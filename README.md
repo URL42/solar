@@ -37,6 +37,10 @@ The canvas fills the window, with panels floating over it:
     - **Suns:** 1, 2 (circular binary) or 3 (the figure-eight three-body orbit).
     - **Black holes:** makes each sun 10× heavier and turns it into a black hole. Its
       size is its event horizon, and anything whose centre crosses that is swallowed.
+      Each hole is drawn face-on: a black shadow (about 2.6 horizon radii), a photon
+      ring at its edge, and an accretion disk from the innermost stable orbit
+      (3 radii) outward. The disk's particles orbit at circular-orbit speed (Keplerian,
+      or Paczyński–Wiita in relativistic mode), coloured by temperature, and are motion-blurred by how far they moved each frame.
     - **Relativistic** (with black holes): Paczyński–Wiita gravity near the holes.
       Orbits closer than 3 horizon radii are unstable, and slow orbits plunge.
   - **Planets:** 1–4, each with its own colour, mass, starting distance and orbit shape
@@ -75,6 +79,7 @@ restarts the simulation.
   conserved quantities), with no DOM access
 - `src/presets.js`: builds the starting bodies from the settings
 - `src/render.js`: canvas drawing and trails
+- `src/blackhole-render.js`: black-hole shadow, photon ring and accretion disk (visual only)
 - `src/ui.js`: controls, camera and mouse input
 - `src/main.js`: state and the animation loop
 - `tests/`: `node --test` suites
