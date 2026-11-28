@@ -46,7 +46,8 @@ The canvas fills the window, with panels floating over it:
   - **Planets:** 1–4, each with its own colour, mass, starting distance and orbit shape
     (launch speed as a multiple of circular-orbit speed: 1 = circle, below or above
     1 = ellipse, about 1.41 or more = escape).
-  - **Display:** long white trails instead of short coloured ones.
+  - **Display:** Starfield (on by default), and long white trails instead of short
+    coloured ones.
 - **Canvas:** drag to pan, scroll to zoom around the cursor. While paused, drag a body
   to move it.
 - **Keyboard:** `Space` pause/play · `R` reset · `[` / `]` slower/faster.
@@ -66,6 +67,9 @@ restarts the simulation.
 - Black holes have an event horizon `r_s = 2GM/c²`, with c = 60 so horizons are visible
   at this scale. Relativistic mode uses the Paczyński–Wiita potential `−GMm/(r − r_s)`,
   which reproduces the innermost stable circular orbit at 3 r_s.
+- Suns are coloured by temperature, using the main-sequence relation `T ∝ M^0.5`
+  (calibrated so 5000 mass = 5800 K) and blackbody colours. Heavier merged stars get
+  hotter and bluer.
 - Each preset starts in its centre-of-mass frame, with speeds derived from its masses
   (circular binary, the Chenciner–Montgomery figure-eight, circular planet orbits).
 
@@ -80,6 +84,8 @@ restarts the simulation.
 - `src/presets.js`: builds the starting bodies from the settings
 - `src/render.js`: canvas drawing and trails
 - `src/blackhole-render.js`: black-hole shadow, photon ring and accretion disk (visual only)
+- `src/star-render.js`: star colour from temperature (main sequence, blackbody) and star drawing
+- `src/starfield.js`: procedural three-layer parallax starfield
 - `src/ui.js`: controls, camera and mouse input
 - `src/main.js`: state and the animation loop
 - `tests/`: `node --test` suites

@@ -24,6 +24,7 @@ export function createBodies(settings, params = SIM) {
         const body = new Body(m, position, velocity, blackHole ? 'black' : SUN_COLORS[i], blackHole);
         const kind = blackHole ? 'Black hole' : 'Sun';
         body.name = numSuns === 1 ? kind : `${kind} ${i + 1}`;
+        body.isStar = !blackHole; // drawn as a star, coloured by its temperature
         suns.push(body);
     };
 
