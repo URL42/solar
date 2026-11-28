@@ -28,11 +28,26 @@ function drawBody(ctx, body, zoom) {
     ctx.fill();
 }
 
+// A thin dashed ring around the selected body, a fixed few pixels outside it.
+function drawSelection(ctx, body, zoom) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(143, 179, 255, 0.9)';
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.setLineDash([4 / zoom, 4 / zoom]);
+    ctx.beginPath();
+    ctx.arc(body.position.x, body.position.y, drawnRadius(body, zoom) + 6 / zoom, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+}
+
+// scene: { bodies, camera, time, relativistic, skyBelow, selected }
+//   time: simulation time in steps, which drives trails and black-hole disks.
+//   relativistic: whether the run uses Paczyński–Wiita gravity (sets disk orbital speed).
+//   skyBelow: the lensed WebGL sky is drawn underneath, so leave the background clear.
+//   selected: the body to ring, or null.
 // view: { width, height, dpr }; width/height in CSS pixels.
-// time: simulation time in steps, which drives black-hole accretion disks.
-// relativistic: whether the run uses Paczyński–Wiita gravity (sets disk orbital speed).
-// skyBelow: the lensed WebGL sky is drawn underneath, so leave the background clear.
-export function drawFrame(ctx, bodies, camera, options, view, time, relativistic, skyBelow) {
+export function drawFrame(ctx, scene, options, view) {
+    const { bodies, camera, time, relativistic, skyBelow, selected } = scene;
     // Map CSS pixels to device pixels so drawing is sharp on high-DPI screens.
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     if (skyBelow) {
@@ -56,5 +71,6 @@ export function drawFrame(ctx, bodies, camera, options, view, time, relativistic
     for (const body of bodies) if (!body.isBlackHole) drawBody(ctx, body, camera.zoom);
     drawEffects(ctx, camera.zoom, 'over', bodies);
     drawArrows(ctx, bodies, camera.zoom, overlays);
+    if (selected) drawSelection(ctx, selected, camera.zoom);
     ctx.restore();
 }

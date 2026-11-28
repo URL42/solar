@@ -1,0 +1,220 @@
+# Stage 4: Features
+
+Follows the [roadmap](2026-11-28-roadmap.md#stage-4-features-what-a-simulator-like-this-should-do).
+Stage 3 is merged, so the screen, the renderer and the physics are ready for these
+features. Stage 4 is split into five PRs, like Stage 3. Each is small enough to
+review on its own, and each builds on the one before it.
+
+| PR | Contents | Why this order |
+|---|---|---|
+| **4a** | Time controls (step, reverse), pointer input (touch), selection, body inspector, follow camera | Everything after this needs selection and touch input |
+| **4b** | Slingshot spawning with a predicted-path preview | Uses the new pointer input; the preview reuses `step()` |
+| **4c** | Massless test particles, merge debris, tidal disruption | The galaxy, Trojan and disruption presets need particles |
+| **4d** | Presets menu and the rotating frame | Built from everything above; the rotating frame is what makes the Trojans visible |
+| **4e** | Share a setup by link | Last, because it has to encode everything the earlier PRs added |
+
+## 4a: Time, selection, inspector, follow
+
+1. **Single step:** a ⏭ button and the `.` key. Each press runs one step and pauses.
+2. **Reverse:** a ◀ / ▶ direction toggle beside Pause, and the `,` key.
+   - Leapfrog is time-symmetric, so running it with `dt → −dt` retraces the path
+     almost exactly. Adaptive substeps make that slightly inexact, and merges can't
+     be undone. See decision 1.
+   - Trails then record points with decreasing `t`. Drawing switches from
+     "`t ≥ now − length`" to "`|t − now| ≤ length`". Changing direction clears trails,
+     so old and new points are never joined.
+   - Clock: `time` counts down while reversing, and the readout shows it.
+3. **Pointer events:** replace the mouse handlers with pointer events, so touch
+   works. Two-finger pinch zooms; one finger pans.
+4. **Selection:** a click (press and release without moving) on a body selects it,
+   whether or not the simulation is paused. The selected body gets a thin ring, and
+   Escape clears the selection. Dragging a body still moves it, but only while paused,
+   as now.
+5. **Body inspector:** a floating panel for the selected body.
+   - Read-only: speed, distance, orbital period and eccentricity. The orbit is
+     computed against the body's primary, which is the body pulling on it
+     hardest, as a two-body orbit. If the body isn't bound to its primary, the panel
+     shows "unbound" instead.
+   - Editable:
+     - **Mass.** The radius follows the mass, and the diagnostics baseline is re-taken.
+     - **Velocity** as speed and direction. Also re-takes the baseline.
+   - Buttons: **Follow** and **Delete**.
+6. **Follow camera:** the camera keeps the followed body centred, using its
+   interpolated position each frame. Panning stops following. The "Follow" button
+   becomes "Unfollow".
+7. **Tests:** reversal returns a two-body orbit to its start (positions within
+   1e-6 after 500 steps forward and 500 back). Orbital-element helper: a circular
+   orbit gives e ≈ 0 and Kepler's period. An eccentric launch gives the expected e.
+
+## 4b: Slingshot spawning
+
+1. **Throw mode:** a "Throw" toggle button (and the `T` key; holding Shift does the
+   same while dragging).
+   - In Throw mode, pressing on empty space places a new body.
+   - Dragging sets its velocity, and releasing launches it.
+   - See decision 2 for which way the drag points.
+2. **New body settings:**
+   - **Mass:** a small segmented control with Moon / Planet / Star / Black hole presets.
+   - **Colour:** cycles through a palette.
+3. **Live preview:** while dragging, copy the bodies and the would-be body.
+   - Run `step()` on the copy for about 600 steps (10 s of sim time) and draw the
+     predicted path as a dashed line.
+   - The path fades with time, and stops where the body would merge or hit a horizon.
+   - With 7 bodies, that's well under 2 ms. The step count is capped by a time
+     budget, so heavy scenes shorten the preview rather than drop frames.
+4. **Tests:** the preview's prediction matches the real run step for step, as long
+   as nothing changes in between.
+
+## 4c: Test particles, debris, tidal disruption
+
+1. **Particles:** a separate structure-of-arrays store using `Float64Array` x, y,
+   vx, vy.
+   - Particles feel every body but exert no force. One substep costs
+     O(particles × bodies), not O(N²).
+   - They're stepped with the same kick-drift-kick and substeps as the bodies.
+   - Particles inside a body's radius, or inside a horizon, are removed.
+   - Target: 10k particles at 60 fps with a few bodies.
+2. **Drawing:** Canvas 2D, one small additive dot per particle, coloured per
+   particle. Each particle gets one fillRect and no per-particle paths. If 10k
+   particles turn out too slow, switch to `ImageData` before considering WebGL.
+3. **Debris bursts:** a merge sprays 20–60 particles from the contact point.
+   - They carry the merged body's velocity plus a spread that's under the escape
+     speed, so most fall back.
+   - They're cosmetic, so the merged body keeps all the mass.
+4. **Tidal disruption:** a non-star body that comes within the Roche limit of a
+   much heavier body breaks up into particles. The Roche limit is
+   d < 2.44 · R_body · (M/m)^(1/3).
+   - Each particle gets the body's velocity plus its own position offset, so the
+     debris stretches into a stream on its own.
+   - Particles are massless, so the disrupted mass leaves the dynamics. See
+     decision 5. The diagnostics re-take their baseline when that happens.
+   - A toggle, "Tidal disruption", sits under Scene. It's on by default.
+5. **Tests:**
+   - A particle on a circular orbit around a fixed mass stays on it.
+   - Particles exert no force.
+   - Disruption triggers inside the limit and not outside it.
+
+## 4d: Presets and the rotating frame
+
+1. **Preset menu:** a "Scenario" select at the top of the controls.
+   - **Custom** is today's controls, unchanged.
+   - Choosing anything else builds that scene and greys out the Custom controls.
+     Changing any Custom control switches the menu back to Custom.
+
+   | Preset | Setup |
+   |---|---|
+   | **Inner Solar System** | Sun plus Mercury, Venus, Earth and Mars at true relative distances, masses and eccentricities. Periods are to scale (1 AU = 150 units; a year is about 4 s at 1×). |
+   | **Earth–Moon** | Earth–Moon mass ratio 81:1, the pair orbiting a distant Sun, and the follow camera locked on Earth |
+   | **Tatooine** | A tight binary, plus a circumbinary planet outside the stability limit (more than 2.5 separations out) |
+   | **Trojans** | A Sun–Jupiter pair (mass ratio 1000:1) with particle swarms at L4 and L5. Opens in the rotating frame. |
+   | **Figure-eight** | Today's 3-sun case |
+   | **Pythagorean three-body** | Masses 3, 4 and 5 at rest on a 3-4-5 triangle. Chaotic. See risk below. |
+   | **Black hole feeding** | A black hole with a lumpy gas cloud of particles spiralling in |
+   | **Tidal disruption** | A planet on a plunging orbit past a black hole |
+   | **Galaxy collision** | Two cores, each with a 4,000-particle disk, on a parabolic pass. Toomre-style tails form. |
+
+2. **Rotating frame:** a "Frame" switch with two settings, **Inertial** and
+   **Rotating**.
+   - In Rotating mode, the view turns at the angular speed Ω of the two heaviest
+     bodies, measured when the frame is switched on.
+   - Implemented as one camera transform, with `worldToScreen` and `screenToWorld`
+     in a new `camera.js`. Rendering, input, the heatmap sampling, the starfield and
+     the lensing hole positions all go through it.
+   - Trails are rotated by the angle at their own recorded time, so they show the
+     rotating-frame path. That path is the tadpole and horseshoe orbits around
+     L4 and L5.
+   - Turning Rotating mode off clears its trails.
+3. **Tests:**
+   - Every preset builds without errors and starts with zero total momentum.
+   - The Solar System periods match Kepler's law to within 1%.
+   - Trojans stay within 15° of L4 for 10 orbits.
+   - `worldToScreen` and `screenToWorld` round-trip.
+
+**Three-body focus (added 2026-11-28, at the user's request):** visualising the
+three-body problem is a central goal of the project, so 4d gives it its own group in
+the menu instead of just two entries.
+
+- **Periodic orbits:**
+  - Figure-eight.
+  - Lagrange's equilateral triangle: three equal masses rotating rigidly. It's
+    unstable, so small errors grow and visibly break it apart.
+  - Euler's collinear solution.
+  - A few of the Šuvakov–Dmitrašinović 2013 families: butterfly, moth and
+    yin-yang. They use published initial conditions, scaled like the figure-eight.
+- **Chaos:**
+  - Pythagorean three-body.
+  - **"Sensitivity" mode:** a ghost copy of the same system, nudged by 1e-6, runs
+    alongside the real one, drawn faint. The two visibly diverge, which shows chaos
+    directly. A readout shows how far apart the copies have drifted.
+- **Exactness:** every three-body preset uses point masses (no merging) and minimal
+  softening, so the published orbits close and the Pythagorean case comes as near
+  as the integrator allows to its textbook ending.
+
+**Risk:** the real Pythagorean problem passes through extremely close encounters.
+Softening (ε = 2) and finite radii (merging) change the outcome. The preset will
+look chaotic and correct in character, but it won't reproduce the textbook ending
+(a binary plus an ejected body). For this preset only, I'd shrink radii and
+softening so the outcome comes as close as the integrator allows. The preset's
+caption will say so.
+
+## 4e: Share by link
+
+1. **Copy link** button (and the `L` key). It writes the state into the URL hash
+   (`#s=…`) and copies the URL.
+2. **What's encoded:**
+   - All bodies: mass, position, velocity, colour, black hole flag and name.
+   - Time speed, display options and the frame.
+   - Particle clouds as their preset id plus a seed, not 10k coordinates.
+   - Compact JSON, base64url-encoded. Typical size is a few hundred characters.
+   - Version field `v:1`, so later formats can still read old links.
+3. **Loading:** a hash present at load time builds the state from it. A bad or
+   unknown hash falls back to the default scene and shows a short notice. No
+   server is needed, so it works on GitHub Pages.
+4. **Tests:** encoding and decoding round-trip exactly. A malformed hash doesn't throw.
+
+## Decisions needed
+
+| # | Question | Options | My recommendation |
+|---|---|---|---|
+| 1 | How reverse works | (a) Integrate with −dt (true time reversal, approximate after merges) / (b) Snapshot history and rewind (exact, but only as far back as stored) | **(a)**: it shows the physics is time-symmetric, costs no memory, and runs back indefinitely. Merges stay merged; I'll note that in the UI hint. |
+| 2 | Slingshot direction | (a) Pull back: drag away, launch the opposite way, like a catapult / (b) Push: drag the way it should go | **(b) Push**: with the predicted path shown live, "drag where you want it to go" reads instantly. The arrow is the velocity. |
+| 3 | Gestures on the canvas | (a) A Throw mode button / (b) Modifier keys only | **(a)** plus Shift as a shortcut: buttons work on touch, keys don't |
+| 4 | Share-link contents | (a) Full body state / (b) Only the control settings | **(a)**: then thrown bodies and inspector edits survive sharing, which is the point |
+| 5 | Mass of disrupted planets | (a) Massless debris (mass leaves the dynamics) / (b) Keep a massive core plus massless debris | **(a)**: planets are tiny next to what disrupts them. The effect on orbits is negligible, and it's much simpler. Diagnostics re-baseline. |
+| 6 | Particle renderer | Canvas 2D vs WebGL points | **Canvas 2D** first. Move to WebGL only if 10k particles miss 60 fps. |
+
+## Process
+
+- Same as Stage 3: one branch and PR per letter, each with a fresh reviewer subagent
+  before merging, and verification in headless Chrome.
+- One look checkpoint at the end, with screenshots in `review-screenshots/`. That's
+  unless you'd rather check in after each PR.
+- Backlog items are ticked as each PR merges. Barnes–Hut and Web Workers stay
+  deferred unless 4c's particle target fails.
+
+## 4a implementation notes (2026-11-28)
+
+- **Exact reverse:** backwards steps first ran with their own substep counts, and that
+  wasn't exact. An eccentric orbit drifted by about 0.1 units in 500 steps forward
+  and 500 back, and by 11 units over 5000 steps.
+  - The count is picked from the state at the start of a step, and that state
+    differs between the two directions.
+  - Fix: `main.js` keeps a stack of forward substep counts, and reverse pops them.
+    `step()` takes an optional count.
+  - Result: retracing is exact to about 1e-11.
+  - The stack is cleared on reset, drag, edit, delete or merge. Past that point,
+    reverse falls back to computed counts, which are approximate.
+- **Inspector location:** it lives inside the top-left HUD, not a separate panel.
+  Clicking a body's row also selects it. On phones the list hides while the
+  inspector is open.
+- **Selection after a reset:** selection and follow are restored by body name, since
+  the sliders reset the run constantly. If a selected body is merged away, the
+  selection passes to the survivor nearest to it.
+- **Review fixes:**
+  - Dragging a body you were following made it run away, because the camera
+    re-centred on every move. Following now pauses while you drag.
+  - Lifting a third finger now restarts the pinch instead of switching to a
+    jittery pan.
+  - A pinch that only zooms no longer stops following.
+  - A rejected value in the inspector (mass ≤ 0, negative speed) is replaced by
+    the body's actual value.
