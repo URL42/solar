@@ -16,6 +16,7 @@ export const elements = {
     trailLengthValue: $('trailLengthValue'),
     trailColor: $('trailColor'), // radio group container
     starfield: $('starfield'),
+    lensing: $('lensing'),
     overlayVelocity: $('overlayVelocity'),
     overlayAcceleration: $('overlayAcceleration'),
     overlayPotential: $('overlayPotential'),
@@ -48,6 +49,18 @@ function showTimeSpeed() {
 }
 
 elements.timeSpeed.addEventListener('input', showTimeSpeed);
+
+// Lensing bends the starfield, so it needs the starfield on, and WebGL2.
+let lensingSupported = true;
+function syncLensingSwitch() {
+    elements.lensing.disabled = !lensingSupported || !elements.starfield.checked;
+}
+elements.starfield.addEventListener('change', syncLensingSwitch);
+export function setLensingSupported(supported) {
+    lensingSupported = supported;
+    if (!supported) elements.lensing.closest('label').title = 'Gravitational lensing needs WebGL2, which this browser does not provide.';
+    syncLensingSwitch();
+}
 
 function showTrailLength() {
     elements.trailLengthValue.textContent = elements.trailLength.value;
@@ -139,6 +152,7 @@ export function readSettings() {
 export function readDisplayOptions() {
     return {
         starfield: elements.starfield.checked,
+        lensing: elements.lensing.checked && !elements.lensing.disabled,
         overlays: {
             velocity: elements.overlayVelocity.checked,
             acceleration: elements.overlayAcceleration.checked,

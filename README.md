@@ -48,6 +48,9 @@ The canvas fills the window, with panels floating over it:
     1 = ellipse, about 1.41 or more = escape).
   - **Display:**
     - **Starfield:** on by default.
+    - **Lensing:** on by default (needs WebGL2). Black holes bend the starlight
+      behind them, using the thin-lens equation, so stars near a hole stretch into
+      arcs around an Einstein ring.
     - **Trails:** length in simulation steps (0–400), so a trail covers the same arc
       of an orbit at any time speed.
     - **Trail colour:** Body, White, or Speed (cool blue for slow, hot red for fast,
@@ -63,6 +66,9 @@ The canvas fills the window, with panels floating over it:
 - **Canvas:** drag to pan, scroll to zoom around the cursor. While paused, drag a body
   to move it.
 - **Keyboard:** `Space` pause/play · `R` reset · `[` / `]` slower/faster.
+
+Collisions flash, and a body swallowed by a black hole spirals in as a fading streak
+while the photon ring flares.
 
 Changing a planet's colour, the trails or the time speed takes effect immediately.
 Changing suns, black holes, relativistic, planet count, mass, distance or orbit shape
@@ -97,6 +103,8 @@ restarts the simulation.
 - `src/render.js`: frame drawing (background, trails, bodies)
 - `src/trails.js`: trail recording and smooth (Hermite) trail drawing
 - `src/overlays.js`: velocity/acceleration arrows, potential heatmap and contours, spacetime grid
+- `src/effects.js`: merge flashes, and the streak and photon-ring flare when a black hole swallows a body
+- `src/sky.js`: WebGL2 starfield with gravitational lensing (falls back to the 2D starfield)
 - `src/blackhole-render.js`: black-hole shadow, photon ring and accretion disk (visual only)
 - `src/star-render.js`: star colour from temperature (main sequence, blackbody) and star drawing
 - `src/starfield.js`: procedural three-layer parallax starfield

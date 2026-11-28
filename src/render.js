@@ -1,6 +1,7 @@
 // Frame drawing: background, trails, black holes, stars and planets.
 import { SHADOW, drawBlackHole } from './blackhole-render.js';
 import { drawStar } from './star-render.js';
+import { drawEffects } from './effects.js';
 import { drawArrows, drawPotential, drawSpacetimeGrid } from './overlays.js';
 import { drawStarfield } from './starfield.js';
 import { drawTrails } from './trails.js';
@@ -30,12 +31,17 @@ function drawBody(ctx, body, zoom) {
 // view: { width, height, dpr }; width/height in CSS pixels.
 // time: simulation time in steps, which drives black-hole accretion disks.
 // relativistic: whether the run uses Paczyński–Wiita gravity (sets disk orbital speed).
-export function drawFrame(ctx, bodies, camera, options, view, time, relativistic) {
+// skyBelow: the lensed WebGL sky is drawn underneath, so leave the background clear.
+export function drawFrame(ctx, bodies, camera, options, view, time, relativistic, skyBelow) {
     // Map CSS pixels to device pixels so drawing is sharp on high-DPI screens.
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-    ctx.fillStyle = 'black';
-    ctx.fillRect(0, 0, view.width, view.height);
-    if (options.starfield) drawStarfield(ctx, camera, view);
+    if (skyBelow) {
+        ctx.clearRect(0, 0, view.width, view.height);
+    } else {
+        ctx.fillStyle = 'black';
+        ctx.fillRect(0, 0, view.width, view.height);
+        if (options.starfield) drawStarfield(ctx, camera, view);
+    }
     const overlays = options.overlays;
     drawPotential(ctx, bodies, camera, view, relativistic, { heatmap: overlays.potential, contours: overlays.potential });
 
@@ -44,9 +50,11 @@ export function drawFrame(ctx, bodies, camera, options, view, time, relativistic
     ctx.scale(camera.zoom, camera.zoom);
     if (overlays.grid) drawSpacetimeGrid(ctx, bodies, camera, view);
     drawTrails(ctx, bodies, options, time);
+    drawEffects(ctx, camera.zoom, 'under', bodies);
     // Black holes (with their disks) first, so other bodies always draw on top.
     for (const body of bodies) if (body.isBlackHole) drawBlackHole(ctx, body, camera.zoom, time, relativistic);
     for (const body of bodies) if (!body.isBlackHole) drawBody(ctx, body, camera.zoom);
+    drawEffects(ctx, camera.zoom, 'over', bodies);
     drawArrows(ctx, bodies, camera.zoom, overlays);
     ctx.restore();
 }

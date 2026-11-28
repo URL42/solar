@@ -4,13 +4,13 @@ import { kelvinToRgb } from './star-render.js';
 
 // Each layer gets a different tile size (CSS px) that doesn't divide into the others,
 // so the repeats never line up across layers and the tiling doesn't read as a grid.
-const LAYERS = [
+export const LAYERS = [
     // depth: how much the layer follows camera pans (0 = fixed at infinity)
     { depth: 0.02, tile: 512, count: 260, size: [0.35, 0.8], alpha: [0.25, 0.6], seed: 11 },
     { depth: 0.05, tile: 797, count: 220, size: [0.5, 1.1], alpha: [0.35, 0.8], seed: 23 },
     { depth: 0.1, tile: 1231, count: 160, size: [0.8, 1.5], alpha: [0.6, 1.0], seed: 37 },
 ];
-const ZOOM_PARALLAX = 0.15; // fraction of a layer's depth applied to zoom
+export const ZOOM_PARALLAX = 0.15; // fraction of a layer's depth applied to zoom
 // Tiles are rendered at most at 2× resolution: the stars are sub-pixel points, and at
 // 3× the largest tile alone would be ~55 MB.
 
@@ -33,7 +33,7 @@ function randomTemperature(rand) {
     return u < 0.15 ? 3200 + rand() * 1300 : u < 0.85 ? 4500 + rand() * 3000 : 7500 + rand() * 12000;
 }
 
-function buildTile(layer, dpr) {
+export function buildTile(layer, dpr) {
     const TILE = layer.tile;
     const tile = document.createElement('canvas');
     tile.width = tile.height = Math.round(TILE * dpr);
@@ -77,6 +77,19 @@ function buildTile(layer, dpr) {
 
 let cache = { dpr: 0, ctx: null, patterns: [] };
 
+// Where a layer's tile pattern sits on screen: origin (CSS px) and how many CSS px one
+// tile spans. Shared with the WebGL sky (sky.js) so both draw the identical sky.
+export function layerPlacement(layer, camera, view) {
+    const cx = view.width / 2;
+    const cy = view.height / 2;
+    const s = camera.zoom ** (layer.depth * ZOOM_PARALLAX);
+    return {
+        x: cx + (camera.x - cx) * layer.depth,
+        y: cy + (camera.y - cy) * layer.depth,
+        span: s * layer.tile,
+    };
+}
+
 // Draws the starfield in screen space (call before the camera transform).
 export function drawStarfield(ctx, camera, view) {
     const tileDpr = Math.min(view.dpr, 2);
@@ -91,15 +104,13 @@ export function drawStarfield(ctx, camera, view) {
             }),
         };
     }
-    const cx = view.width / 2;
-    const cy = view.height / 2;
     LAYERS.forEach((layer, i) => {
         const { pattern, toCss } = cache.patterns[i];
         // Pan by a fraction of the camera offset; zoom a tiny amount about the centre.
-        const s = camera.zoom ** (layer.depth * ZOOM_PARALLAX);
+        const place = layerPlacement(layer, camera, view);
         const m = new DOMMatrix()
-            .translate(cx + (camera.x - cx) * layer.depth, cy + (camera.y - cy) * layer.depth)
-            .scale(s * toCss);
+            .translate(place.x, place.y)
+            .scale((place.span / layer.tile) * toCss);
         pattern.setTransform(m);
         ctx.fillStyle = pattern;
         ctx.fillRect(0, 0, view.width, view.height);

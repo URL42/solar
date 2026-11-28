@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <!-- GPU-drawn, lensed starfield under the 2D scene (when WebGL2 is available) -->
+    <canvas id="sky" aria-hidden="true"></canvas>
     <canvas id="simulation" aria-label="Simulation view: drag to pan, scroll to zoom, drag a body while paused to move it"></canvas>
 
     <!-- Top left: title and one row per body -->
@@ -85,6 +87,11 @@
                     <input type="checkbox" id="starfield" role="switch" checked>
                     <span class="track" aria-hidden="true"></span>
                     <span>Starfield</span>
+                </label>
+                <label class="switch" title="Black holes bend the starlight behind them (gravitational lensing). Needs WebGL2.">
+                    <input type="checkbox" id="lensing" role="switch" checked>
+                    <span class="track" aria-hidden="true"></span>
+                    <span>Lensing</span>
                 </label>
                 <label class="slider-row" title="How much of each body's path to show, in simulation steps">
                     <span>Trails</span>
