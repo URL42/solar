@@ -1,8 +1,9 @@
 // Drawing and trail bookkeeping. Trails are visual state, so they live here
 // (keyed by body) rather than on the physics objects.
+import { SHADOW, drawBlackHole } from './blackhole-render.js';
 
 const TRAIL_LENGTH = { normal: 50, white: 200 };
-const BLACK_HOLE_GLOW = '255, 150, 60'; // rgb, interim look until Stage 3
+const BLACK_HOLE_TRAIL = 'rgb(255, 150, 60)';
 
 const trails = new WeakMap(); // body -> [{x, y}], oldest first
 
@@ -31,7 +32,7 @@ export function clearTrail(body) {
 
 function trailColor(body, options) {
     if (options.whiteTracers) return 'white';
-    if (body.isBlackHole) return `rgb(${BLACK_HOLE_GLOW})`;
+    if (body.isBlackHole) return BLACK_HOLE_TRAIL;
     return body.color;
 }
 
@@ -54,36 +55,15 @@ function drawTrail(ctx, body, options) {
 const MIN_SCREEN_RADIUS = 2.5; // px on screen, at any zoom
 
 // Bodies are drawn at their physical radius, but never smaller than a few screen
-// pixels: a mass-10 planet is physically ~1.3 px across. Also used for picking.
+// pixels: a mass-10 planet is physically ~1.3 px across. A black hole looks as big as
+// its shadow (≈ 2.6 horizon radii). Also used for picking, so what you see is what
+// you can grab.
 export function drawnRadius(body, zoom) {
-    return Math.max(body.radius, MIN_SCREEN_RADIUS / zoom);
-}
-
-// Interim black-hole look: warm halo, black disk, thin bright rim.
-function drawBlackHole(ctx, body, zoom) {
-    const { x, y } = body.position;
-    const r = drawnRadius(body, zoom);
-    const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 3);
-    halo.addColorStop(0, `rgba(${BLACK_HOLE_GLOW}, 0.7)`);
-    halo.addColorStop(1, `rgba(${BLACK_HOLE_GLOW}, 0)`);
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'black';
-    ctx.fill();
-    ctx.strokeStyle = `rgba(${BLACK_HOLE_GLOW}, 0.9)`;
-    ctx.stroke();
+    const visible = body.isBlackHole ? body.radius * SHADOW : body.radius;
+    return Math.max(visible, MIN_SCREEN_RADIUS / zoom);
 }
 
 function drawBody(ctx, body, zoom) {
-    if (body.isBlackHole) {
-        drawBlackHole(ctx, body, zoom);
-        return;
-    }
     ctx.beginPath();
     ctx.arc(body.position.x, body.position.y, drawnRadius(body, zoom), 0, Math.PI * 2);
     ctx.fillStyle = body.color;
@@ -91,7 +71,9 @@ function drawBody(ctx, body, zoom) {
 }
 
 // view: { width, height, dpr }; width/height in CSS pixels.
-export function drawFrame(ctx, bodies, camera, options, view) {
+// time: simulation time in steps, which drives black-hole accretion disks.
+// relativistic: whether the run uses Paczyński–Wiita gravity (sets disk orbital speed).
+export function drawFrame(ctx, bodies, camera, options, view, time, relativistic) {
     // Map CSS pixels to device pixels so drawing is sharp on high-DPI screens.
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     ctx.fillStyle = 'black';
@@ -101,6 +83,8 @@ export function drawFrame(ctx, bodies, camera, options, view) {
     ctx.translate(camera.x, camera.y);
     ctx.scale(camera.zoom, camera.zoom);
     for (const body of bodies) drawTrail(ctx, body, options);
-    for (const body of bodies) drawBody(ctx, body, camera.zoom);
+    // Black holes (with their disks) first, so other bodies always draw on top.
+    for (const body of bodies) if (body.isBlackHole) drawBlackHole(ctx, body, camera.zoom, time, relativistic);
+    for (const body of bodies) if (!body.isBlackHole) drawBody(ctx, body, camera.zoom);
     ctx.restore();
 }
