@@ -244,3 +244,41 @@ caption will say so.
   - The ghost body stays under the press point if the camera moves.
   - Dashes keep an even rhythm across fade chunks.
   - The launch arrow is capped like the velocity overlay.
+
+## 4c implementation notes (2026-11-28)
+
+- **`Particles`** (`src/particles.js`) is a structure-of-arrays store, with a cap of
+  20,000.
+  - `step()` drives it through four hooks (`accelerate`, `kick`, `drift`, `absorb`)
+    plus `disrupt`. These run inside each substep, so particles use the same
+    leapfrog and substeps as the bodies.
+  - Measured: 10,000 particles around a binary take 0.36 ms per step.
+- **Drawing:** particles are 1.6 px additive squares, drawn before the black holes,
+  so a hole's shadow hides them.
+- **Diagnostics:** the Physics panel shows the particle count.
+- **Debris:** the plan said "under the escape speed, so most fall back". Escape
+  speed from the sun's surface is about 22, roughly 6× orbital speed.
+  - Debris launched well under escape speed fell back within ~0.3 s. Debris well
+    over it left the screen as fast. Either way it was invisible.
+  - Fix: 88–102% of escape speed. That gives a short visible fountain, mostly
+    falling back, with the rest fading.
+  - There are 40–90 particles per merge, lasting 300–800 steps. A black hole
+    absorbing something sprays none.
+- **Tidal disruption** applies to planets only (not stars or holes), and only near
+  a body at least 10× heavier.
+  - With uniform density the Roche limit depends only on the heavier mass: about
+    24 for a sun, and 53 for a 10× black hole (whose shadow is 36).
+  - A planet launched at 0.5× orbit speed around a black hole is now shredded at
+    pericentre.
+  - Removing the shredded planet clears the selection rather than passing it on.
+  - The throw preview predicts shredding too.
+- **Review fixes:**
+  - Particles are drawn in (colour, opacity) buckets using a counting sort each
+    frame, and off-screen particles are skipped. Measured in Chrome on a Retina
+    canvas: 2.0 ms per frame for 10k particles, 2.5 ms for 20k.
+  - `clear()` resets the colour palette, so a long session can't fill its 256
+    slots.
+  - Debris from a star uses the star's drawn (temperature) colour.
+  - The throw preview reuses one scratch particle store.
+  - The debris seed resets with the run.
+  - A planet shredded in this substep can't shred another.

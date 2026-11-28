@@ -174,18 +174,31 @@ export function resolveCollisions(bodies) {
     return bodies.filter(body => !removed.has(body));
 }
 
-// One leapfrog (kick-drift-kick) substep of length h, then collisions.
-function substep(bodies, h, params) {
+// One leapfrog (kick-drift-kick) substep of length h, then collisions. Test particles
+// (if any) take the same kick-drift-kick in step with the bodies, then any that hit
+// a body are removed, and planets inside a Roche limit are shredded into particles.
+function substep(bodies, h, params, particles) {
     for (const b of bodies) {
         b.velocity = b.velocity.add(b.acceleration.multiply(h / 2));
         b.position = b.position.add(b.velocity.multiply(h));
     }
+    particles?.kick(h / 2);
+    particles?.drift(h);
     computeAccelerations(bodies, params);
+    particles?.accelerate(bodies, params);
     for (const b of bodies) {
         b.velocity = b.velocity.add(b.acceleration.multiply(h / 2));
     }
-    const survivors = resolveCollisions(bodies);
-    if (survivors.length !== bodies.length) computeAccelerations(survivors, params);
+    particles?.kick(h / 2);
+    let survivors = resolveCollisions(bodies);
+    if (particles) {
+        survivors = particles.disrupt(survivors);
+        particles.absorb(survivors);
+    }
+    if (survivors.length !== bodies.length) {
+        computeAccelerations(survivors, params);
+        particles?.accelerate(survivors, params);
+    }
     return survivors;
 }
 
@@ -197,13 +210,17 @@ function substep(bodies, h, params) {
 // substeps. The count is chosen from the state at the start of a step, which differs
 // between the two directions, so the caller passes the forwards step's count back in
 // (`substeps`) to retrace a path exactly. Merges can't be undone either way.
-export function step(bodies, params = SIM, substeps = undefined) {
+//
+// particles: an optional Particles store (particles.js), stepped alongside. Particles
+// don't affect the substep count, and their removals can't be undone in reverse.
+export function step(bodies, params = SIM, substeps = undefined, particles = null) {
     // Recompute first: bodies may be new, merged or dragged since the last step.
     computeAccelerations(bodies, params);
+    particles?.accelerate(bodies, params);
     const n = substeps ?? substepCount(bodies, params);
     const h = params.dt / n;
     let survivors = bodies;
-    for (let k = 0; k < n; k++) survivors = substep(survivors, h, params);
+    for (let k = 0; k < n; k++) survivors = substep(survivors, h, params, particles);
     return { bodies: survivors, substeps: n };
 }
 

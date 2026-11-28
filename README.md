@@ -53,6 +53,9 @@ The canvas fills the window, with panels floating over it:
       ring at its edge, and an accretion disk from the innermost stable orbit
       (3 radii) outward. The disk's particles orbit at circular-orbit speed (Keplerian,
       or Paczyński–Wiita in relativistic mode), coloured by temperature, and are motion-blurred by how far they moved each frame.
+    - **Tidal disruption** (on by default): a planet that passes inside the Roche
+      limit of a body at least 10× heavier is torn into a stream of particles. The
+      Roche limit is `2.44 · R · (M/m)^(1/3)`.
     - **Relativistic** (with black holes): Paczyński–Wiita gravity near the holes.
       Orbits closer than 3 horizon radii are unstable, and slow orbits plunge.
   - **Planets:** 1–4, each with its own colour, mass, starting distance and orbit shape
@@ -99,8 +102,8 @@ The canvas fills the window, with panels floating over it:
   - `F` follow the selected body
   - `Esc` deselect
 
-Collisions flash, and a body swallowed by a black hole spirals in as a fading streak
-while the photon ring flares.
+Collisions flash and throw up a short fountain of debris particles. A body swallowed
+by a black hole spirals in as a fading streak while the photon ring flares.
 
 Changing a planet's colour, the trails or the time speed takes effect immediately.
 Changing suns, black holes, relativistic, planet count, mass, distance or orbit shape
@@ -118,6 +121,11 @@ restarts the simulation.
 - Bodies have constant density (radius ∝ mass^(1/3)) and are drawn at a minimum size
   so small planets stay visible.
 - Collisions are perfectly inelastic: mass, momentum and centre of mass are conserved.
+- **Test particles** (debris, shredded planets) are massless:
+  - They feel every body's gravity but pull on nothing, so thousands are cheap.
+  - They're stepped with the same leapfrog and substeps as the bodies.
+  - They're removed when they hit a body.
+  - A shredded planet's mass leaves the simulation, so the diagnostics re-baseline.
 - Black holes have an event horizon `r_s = 2GM/c²`, with c = 60 so horizons are visible
   at this scale. Relativistic mode uses the Paczyński–Wiita potential `−GMm/(r − r_s)`,
   which reproduces the innermost stable circular orbit at 3 r_s.
@@ -137,6 +145,7 @@ restarts the simulation.
   conserved quantities), with no DOM access
 - `src/presets.js`: builds the starting bodies from the settings, and thrown bodies
 - `src/predict.js`: predicted path for a body being thrown
+- `src/particles.js`: massless test particles, merge debris and tidal disruption
 - `src/render.js`: frame drawing (background, trails, bodies)
 - `src/trails.js`: trail recording and smooth (Hermite) trail drawing
 - `src/overlays.js`: velocity/acceleration arrows, potential heatmap and contours, spacetime grid

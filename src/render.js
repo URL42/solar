@@ -97,15 +97,68 @@ function drawAim(ctx, aim, zoom) {
     ctx.restore();
 }
 
-// scene: { bodies, camera, time, relativistic, skyBelow, selected, aim }
+// Test particles as small additive squares, a fixed ~1.6 screen px across. Debris
+// fades out over its lifetime in 8 steps; permanent particles are fully opaque.
+// Particles are bucketed by (colour, opacity) with a counting sort each frame, so
+// fillStyle and globalAlpha change once per bucket rather than per particle (the
+// store's swap-removes leave colours interleaved). Off-screen particles are skipped.
+const ALPHA_LEVELS = 8;
+let order = new Int32Array(0);
+let keys = new Uint16Array(0);
+function drawParticles(ctx, particles, camera, view) {
+    const n = particles.count;
+    if (!n) return;
+    const { x, y, life, maxLife, color, palette } = particles;
+    const zoom = camera.zoom;
+    const size = 1.6 / zoom;
+    const half = size / 2;
+    // Visible world rectangle, padded by a particle.
+    const x0 = -camera.x / zoom - size;
+    const y0 = -camera.y / zoom - size;
+    const x1 = (view.width - camera.x) / zoom + size;
+    const y1 = (view.height - camera.y) / zoom + size;
+    if (order.length < n) {
+        order = new Int32Array(particles.capacity);
+        keys = new Uint16Array(particles.capacity);
+    }
+    const buckets = palette.length * (ALPHA_LEVELS + 1);
+    const counts = new Uint32Array(buckets + 1);
+    let visible = 0;
+    for (let i = 0; i < n; i++) {
+        if (x[i] < x0 || x[i] > x1 || y[i] < y0 || y[i] > y1) { keys[i] = 0xffff; continue; }
+        const level = life[i] === Infinity ? ALPHA_LEVELS : Math.ceil((life[i] / maxLife[i]) * ALPHA_LEVELS);
+        const key = color[i] * (ALPHA_LEVELS + 1) + level;
+        keys[i] = key;
+        counts[key + 1]++;
+        visible++;
+    }
+    for (let k = 1; k <= buckets; k++) counts[k] += counts[k - 1]; // bucket start offsets
+    for (let i = 0; i < n; i++) if (keys[i] !== 0xffff) order[counts[keys[i]]++] = i;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    let currentKey = -1;
+    for (let j = 0; j < visible; j++) {
+        const i = order[j];
+        if (keys[i] !== currentKey) {
+            currentKey = keys[i];
+            ctx.fillStyle = palette[color[i]];
+            ctx.globalAlpha = (0.85 * (currentKey % (ALPHA_LEVELS + 1))) / ALPHA_LEVELS;
+        }
+        ctx.fillRect(x[i] - half, y[i] - half, size, size);
+    }
+    ctx.restore();
+}
+
+// scene: { bodies, particles, camera, time, relativistic, skyBelow, selected, aim }
 //   time: simulation time in steps, which drives trails and black-hole disks.
 //   relativistic: whether the run uses Paczyński–Wiita gravity (sets disk orbital speed).
 //   skyBelow: the lensed WebGL sky is drawn underneath, so leave the background clear.
 //   selected: the body to ring, or null.
+//   particles: the Particles store (particles.js), or null.
 //   aim: the throw being aimed ({ body, points, end }), or null.
 // view: { width, height, dpr }; width/height in CSS pixels.
 export function drawFrame(ctx, scene, options, view) {
-    const { bodies, camera, time, relativistic, skyBelow, selected, aim } = scene;
+    const { bodies, particles, camera, time, relativistic, skyBelow, selected, aim } = scene;
     // Map CSS pixels to device pixels so drawing is sharp on high-DPI screens.
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     if (skyBelow) {
@@ -124,6 +177,9 @@ export function drawFrame(ctx, scene, options, view) {
     if (overlays.grid) drawSpacetimeGrid(ctx, bodies, camera, view);
     drawTrails(ctx, bodies, options, time);
     drawEffects(ctx, camera.zoom, 'under', bodies);
+    // Before black holes, so a hole's shadow hides particles between its horizon and
+    // the shadow's edge (no light comes back out from there).
+    if (particles) drawParticles(ctx, particles, camera, view);
     // Black holes (with their disks) first, so other bodies always draw on top.
     for (const body of bodies) if (body.isBlackHole) drawBlackHole(ctx, body, camera.zoom, time, relativistic);
     for (const body of bodies) if (!body.isBlackHole) drawBody(ctx, body, camera.zoom);
