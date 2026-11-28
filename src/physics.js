@@ -29,8 +29,10 @@ export class Vector {
     }
 }
 
+// log(mass) radius with a floor, so light bodies stay visible and can collide.
 export function radiusFor(mass, isBlackHole) {
-    return isBlackHole ? Math.log(mass) * 2 : Math.log(mass);
+    const r = Math.max(Math.log(mass), SIM.minRadius);
+    return isBlackHole ? r * 2 : r;
 }
 
 export class Body {
@@ -56,11 +58,11 @@ export class Body {
             .add(other.velocity.multiply(other.mass))
             .multiply(1 / newMass);
         this.mass = newMass;
-        this.radius = radiusFor(this.mass, this.isBlackHole);
         if (other.isBlackHole) {
             this.isBlackHole = true;
             this.color = 'black';
         }
+        this.radius = radiusFor(this.mass, this.isBlackHole);
     }
 }
 
@@ -75,12 +77,14 @@ export function gravitationalForce(body1, body2, params = SIM) {
 }
 
 // Merges touching bodies (the heavier absorbs the lighter) and returns the survivors.
+// A body that has been absorbed takes no further part in this step.
 export function resolveCollisions(bodies) {
     const removed = new Set();
     for (let i = 0; i < bodies.length; i++) {
         for (let j = i + 1; j < bodies.length; j++) {
             const body1 = bodies[i];
             const body2 = bodies[j];
+            if (removed.has(body1) || removed.has(body2)) continue;
             const distance = body1.position.subtract(body2.position).magnitude;
             if (distance < body1.radius + body2.radius) {
                 if (body1.mass > body2.mass) {
