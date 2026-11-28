@@ -1,1 +1,5 @@
 .DS_Store
+
+# Stray screenshots from local test scripts (review shots live in review-screenshots/, never committed)
+/*.png
+review-screenshots/
