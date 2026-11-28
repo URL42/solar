@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gravity Simulation</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <h1>Gravity Simulation</h1>
+    <div id="main-container">
+        <canvas id="simulation"></canvas>
+        <div id="side-panel">
+            <h2>Planet Controls</h2>
+            <div class="control-group">
+                <label for="numPlanets">Number of Planets:</label>
+                <input type="range" id="numPlanets" min="1" max="4" value="1">
+                <span id="numPlanetsValue">1</span>
+            </div>
+            <div id="planet-controls">
+                <!-- Planet-specific controls will be generated here -->
+            </div>
+        </div>
+    </div>
+    <div id="controls">
+        <div class="control-group">
+            <label for="bodies">Number of Suns:</label>
+            <select id="bodies">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <input type="checkbox" id="blackHole">
+            <label for="blackHole">Enable Black Hole</label>
+        </div>
+        <div class="control-group">
+            <input type="checkbox" id="whiteTracers">
+            <label for="whiteTracers">White Tracer Lines</label>
+        </div>
+        <div class="control-group">
+            <input type="checkbox" id="horizontalTracers">
+            <label for="horizontalTracers">Horizontal Tracer Lines</label>
+        </div>
+        <div class="control-group">
+            <button id="pause">Pause/Resume</button>
+        </div>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>
