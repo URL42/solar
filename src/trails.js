@@ -25,6 +25,11 @@ export function recordTrails(bodies, time) {
     }
 }
 
+// The recorded points for a body (oldest first), e.g. for the swallow effect.
+export function trailPoints(body) {
+    return trails.get(body) ?? [];
+}
+
 export function clearTrail(body) {
     trails.delete(body);
 }

@@ -5,13 +5,19 @@ import { computeAccelerations, step, totalAngularMomentum, totalEnergy, totalMom
 import { createBodies } from './presets.js';
 import { drawFrame } from './render.js';
 import { clearTrail, recordTrails } from './trails.js';
+import { clearEffects, detectMerges } from './effects.js';
+import { createSky } from './sky.js';
 import {
     attachCanvasControls, attachKeyboard, buildPlanetControls, elements, readDisplayOptions,
-    readRelativistic, readSettings, readTimeSpeed, showDiagnostics, showHud, showPaused, showTime,
+    readRelativistic, readSettings, readTimeSpeed, setLensingSupported, showDiagnostics, showHud, showPaused,
+    showTime,
 } from './ui.js';
 
 const canvas = document.getElementById('simulation');
 const ctx = canvas.getContext('2d');
+const skyCanvas = document.getElementById('sky');
+const sky = createSky(skyCanvas); // null without WebGL2: the 2D starfield is used instead
+setLensingSupported(Boolean(sky));
 
 const READOUTS_EVERY = 10; // frames between HUD/diagnostics updates (DOM writes are slow)
 
@@ -41,6 +47,7 @@ function resize() {
     view.dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(width * view.dpr);
     canvas.height = Math.round(height * view.dpr);
+    sky?.resize(view);
 }
 
 // Drift is measured from here. Reset, merges and drags all change the true energy,
@@ -59,6 +66,7 @@ function reset() {
     state.bodies = createBodies(readSettings(), state.params);
     computeAccelerations(state.bodies, state.params); // so arrows show before the first step
     clock.reset();
+    clearEffects();
     takeBaseline();
 }
 
@@ -104,14 +112,21 @@ function animate(now) {
         const frameStart = clock.time - steps * SIM.dt;
         for (let i = 0; i < steps; i++) {
             recordTrails(state.bodies, frameStart + i * SIM.dt);
-            const before = state.bodies.length;
+            // Masses before the step, so merges (a survivor gaining mass) can be found.
+            const before = state.bodies.map((body) => ({ body, mass: body.mass }));
             const result = step(state.bodies, state.params);
             state.bodies = result.bodies;
             state.lastSubsteps = result.substeps;
-            if (state.bodies.length !== before) takeBaseline();
+            if (state.bodies.length !== before.length) {
+                detectMerges(before, state.bodies);
+                takeBaseline();
+            }
         }
     }
-    drawFrame(ctx, state.bodies, state.camera, options, view, clock.time, state.params.relativistic);
+    const skyBelow = Boolean(sky?.usable() && options.starfield && options.lensing);
+    if (skyBelow) sky.draw(state.bodies, state.camera, view);
+    skyCanvas.style.visibility = skyBelow ? 'visible' : 'hidden';
+    drawFrame(ctx, state.bodies, state.camera, options, view, clock.time, state.params.relativistic, skyBelow);
     if (frame++ % READOUTS_EVERY === 0) updateReadouts();
     requestAnimationFrame(animate);
 }
