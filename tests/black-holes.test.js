@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { SIM } from '../src/config.js';
-import { Body, Vector, radiusFor, resolveCollisions, step, totalEnergy } from '../src/physics.js';
+import { Body, Vector, potentialAt, radiusFor, resolveCollisions, step, totalEnergy } from '../src/physics.js';
 import { createBodies } from '../src/presets.js';
 
 const M = 50000; // the single-black-hole preset
@@ -144,4 +144,15 @@ test('PW preset: a planet at shape 1.0 around the black hole stays on a circle',
         maxDeviation = Math.max(maxDeviation, Math.abs(r - 200) / 200);
     }
     assert.ok(maxDeviation < 0.01, `radius deviated by ${(maxDeviation * 100).toFixed(2)}%`);
+});
+
+test('potentialAt matches the pair potential in totalEnergy (both modes)', () => {
+    for (const params of [NEWTON, PW]) {
+        // Bodies at rest, so totalEnergy is pure potential: m_planet · Φ(planet).
+        const hole = new Body(M, new Vector(0, 0), new Vector(0, 0), 'black', true);
+        const planet = new Body(7, new Vector(4.2 * RS, 0.5 * RS), new Vector(0, 0));
+        const viaEnergy = totalEnergy([hole, planet], params);
+        const viaField = planet.mass * potentialAt(planet.position.x, planet.position.y, [hole], params);
+        assert.ok(Math.abs(viaEnergy - viaField) < 1e-9 * Math.abs(viaEnergy), `${viaEnergy} vs ${viaField}`);
+    }
 });

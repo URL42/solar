@@ -1,7 +1,7 @@
 // Entry point: owns the simulation state and the animation loop, wires UI to it.
 import { Clock } from './clock.js';
 import { SIM } from './config.js';
-import { step, totalAngularMomentum, totalEnergy, totalMomentum } from './physics.js';
+import { computeAccelerations, step, totalAngularMomentum, totalEnergy, totalMomentum } from './physics.js';
 import { createBodies } from './presets.js';
 import { drawFrame } from './render.js';
 import { clearTrail, recordTrails } from './trails.js';
@@ -57,6 +57,7 @@ function takeBaseline() {
 function reset() {
     state.params = { ...SIM, relativistic: readRelativistic() };
     state.bodies = createBodies(readSettings(), state.params);
+    computeAccelerations(state.bodies, state.params); // so arrows show before the first step
     clock.reset();
     takeBaseline();
 }
@@ -93,7 +94,11 @@ function animate(now) {
     const options = readDisplayOptions();
     clock.speed = readTimeSpeed();
 
-    if (!state.isPaused) {
+    if (state.isPaused) {
+        // Keep accelerations current while paused (dragging moves bodies), so the
+        // acceleration arrows stay right. step() recomputes them anyway when running.
+        computeAccelerations(state.bodies, state.params);
+    } else {
         const steps = clock.advance(elapsed);
         // clock.time already includes this frame's steps; record each at its own time.
         const frameStart = clock.time - steps * SIM.dt;

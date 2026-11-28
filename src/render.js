@@ -1,6 +1,7 @@
 // Frame drawing: background, trails, black holes, stars and planets.
 import { SHADOW, drawBlackHole } from './blackhole-render.js';
 import { drawStar } from './star-render.js';
+import { drawArrows, drawPotential, drawSpacetimeGrid } from './overlays.js';
 import { drawStarfield } from './starfield.js';
 import { drawTrails } from './trails.js';
 
@@ -35,13 +36,17 @@ export function drawFrame(ctx, bodies, camera, options, view, time, relativistic
     ctx.fillStyle = 'black';
     ctx.fillRect(0, 0, view.width, view.height);
     if (options.starfield) drawStarfield(ctx, camera, view);
+    const overlays = options.overlays;
+    drawPotential(ctx, bodies, camera, view, relativistic, { heatmap: overlays.potential, contours: overlays.potential });
 
     ctx.save();
     ctx.translate(camera.x, camera.y);
     ctx.scale(camera.zoom, camera.zoom);
+    if (overlays.grid) drawSpacetimeGrid(ctx, bodies, camera, view);
     drawTrails(ctx, bodies, options, time);
     // Black holes (with their disks) first, so other bodies always draw on top.
     for (const body of bodies) if (body.isBlackHole) drawBlackHole(ctx, body, camera.zoom, time, relativistic);
     for (const body of bodies) if (!body.isBlackHole) drawBody(ctx, body, camera.zoom);
+    drawArrows(ctx, bodies, camera.zoom, overlays);
     ctx.restore();
 }

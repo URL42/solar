@@ -220,6 +220,23 @@ export function totalEnergy(bodies, params = SIM) {
     return kinetic + potential;
 }
 
+// Gravitational potential per unit mass at a point, as an ordinary (non-hole) test body
+// would feel it: Σ −G·m / √((r − r_s)² + ε²), with r_s for black holes in relativistic
+// mode. It's the same Φ as in totalEnergy, so overlays show what the bodies feel.
+export function potentialAt(x, y, bodies, params = SIM) {
+    const eps2 = params.softening ** 2;
+    let phi = 0;
+    for (const b of bodies) {
+        const dx = x - b.position.x;
+        const dy = y - b.position.y;
+        const r = Math.sqrt(dx * dx + dy * dy); // not Math.hypot: ~3× slower, and this runs ~20k×/frame
+        const rs = params.relativistic && b.isBlackHole ? b.radius : 0;
+        const q = effectiveDistance(r, rs);
+        phi -= (params.G * b.mass) / Math.sqrt(q * q + eps2);
+    }
+    return phi;
+}
+
 export function centreOfMass(bodies) {
     let m = 0;
     let p = new Vector(0, 0);

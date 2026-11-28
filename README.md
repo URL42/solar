@@ -52,6 +52,14 @@ The canvas fills the window, with panels floating over it:
       of an orbit at any time speed.
     - **Trail colour:** Body, White, or Speed (cool blue for slow, hot red for fast,
       on a log scale).
+    - **Overlays** (all off by default):
+      - **Velocity arrows:** where each body will be about 10 steps from now.
+      - **Acceleration arrows:** the net gravitational pull, on a log scale.
+      - **Potential:** a heatmap of the gravitational potential, using the same
+        formula as the physics (including relativistic mode). Contour lines mark
+        equal potential; each pair of lines is twice as deep as the last.
+      - **Spacetime grid:** the "rubber sheet" picture. It's a visual metaphor, not a
+        measurement.
 - **Canvas:** drag to pan, scroll to zoom around the cursor. While paused, drag a body
   to move it.
 - **Keyboard:** `Space` pause/play · `R` reset · `[` / `]` slower/faster.
@@ -88,6 +96,7 @@ restarts the simulation.
 - `src/presets.js`: builds the starting bodies from the settings
 - `src/render.js`: frame drawing (background, trails, bodies)
 - `src/trails.js`: trail recording and smooth (Hermite) trail drawing
+- `src/overlays.js`: velocity/acceleration arrows, potential heatmap and contours, spacetime grid
 - `src/blackhole-render.js`: black-hole shadow, photon ring and accretion disk (visual only)
 - `src/star-render.js`: star colour from temperature (main sequence, blackbody) and star drawing
 - `src/starfield.js`: procedural three-layer parallax starfield

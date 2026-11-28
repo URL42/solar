@@ -99,6 +99,27 @@
                         <input type="radio" name="trailColor" id="trailSpeed" value="speed"><label for="trailSpeed" title="Cool blue (slow) to hot red (fast), log scale">Speed</label>
                     </div>
                 </div>
+                <p class="subhead">Overlays</p>
+                <label class="switch" title="Where each body will be about 10 steps from now">
+                    <input type="checkbox" id="overlayVelocity" role="switch">
+                    <span class="track" aria-hidden="true"></span>
+                    <span>Velocity arrows</span>
+                </label>
+                <label class="switch" title="Net gravitational pull on each body (log scale)">
+                    <input type="checkbox" id="overlayAcceleration" role="switch">
+                    <span class="track" aria-hidden="true"></span>
+                    <span>Acceleration arrows</span>
+                </label>
+                <label class="switch" title="Gravitational potential: deeper wells glow brighter; lines are equipotentials, each pair of lines twice as deep">
+                    <input type="checkbox" id="overlayPotential" role="switch">
+                    <span class="track" aria-hidden="true"></span>
+                    <span>Potential</span>
+                </label>
+                <label class="switch" title="A visual metaphor (the rubber sheet), not a measurement: the grid sags towards masses">
+                    <input type="checkbox" id="overlayGrid" role="switch">
+                    <span class="track" aria-hidden="true"></span>
+                    <span>Spacetime grid</span>
+                </label>
                 <p class="hint">Space pause · R reset · [ ] speed</p>
             </details>
         </div>
