@@ -14,7 +14,8 @@
 //        acceleration, potential, grid], frame, ghost, tidal, timeSpeed },
 //     cam: [x, y, zoom] (x, y relative to the view centre),
 //     f: name of the followed body, or null,
-//     p: whether it was paused (a paused moment opens paused) }
+//     p: whether it was paused (a paused moment opens paused),
+//     r: the seed of a random scenario (optional; older links have none) }
 // Numbers are written at full precision (JSON round-trips doubles exactly).
 //
 // A link comes from outside, so decoding validates everything: names and colours end
@@ -84,6 +85,7 @@ export function decodeShare(text) {
     const s = data.s === 'custom' || Object.hasOwn(SCENARIOS, data.s) ? data.s : fail('unknown scenario');
 
     const out = { s, t: num(data.t ?? 0), f: data.f == null ? null : name(data.f), p: data.p === undefined ? false : bool(data.p) };
+    if (data.r !== undefined) out.r = int(data.r, 0, 2 ** 31);
 
     if (s === 'custom') {
         const c = isObj(data.c) ? data.c : fail('missing settings');

@@ -20,6 +20,8 @@ export const elements = {
     scenario: $('scenario'),
     scenarioCaption: $('scenarioCaption'),
     frameHint: $('frameHint'),
+    outcome: $('outcome'),
+    reroll: $('reroll'),
     chaos: $('chaos'),
     chaosGraph: $('chaosGraph'),
     chaosText: $('chaosText'),
@@ -192,6 +194,14 @@ export function showScenario(id) {
         : SCENARIOS[id].caption;
     elements.customScene.classList.toggle('inactive', !custom);
     elements.planetsSection.classList.toggle('inactive', !custom);
+    elements.reroll.hidden = custom || !SCENARIOS[id].random;
+    if (elements.reroll.hidden) showOutcome(null);
+}
+
+// How a random triple is going (plain text), or null to hide it.
+export function showOutcome(text) {
+    elements.outcome.hidden = !text;
+    if (text && elements.outcome.textContent !== text) elements.outcome.textContent = text;
 }
 
 export function readFrame() {
@@ -478,8 +488,8 @@ export function showDirection(reversed) {
 }
 
 // Space: pause/resume · . step · , reverse · R: reset · [ / ]: slower/faster ·
-// T: throw mode · L: copy a share link · F: follow the selected body · Escape: clear
-// the selection.
+// T: throw mode · L: copy a share link · F: follow the selected body · N: new random
+// triple · Escape: clear the selection.
 // Space normally pauses, even when a control still has focus from a mouse click
 // (otherwise it would re-toggle the switch or re-press the button just clicked).
 // Only a control reached by keyboard keeps Space, so keyboard users can still
@@ -490,7 +500,7 @@ export function showDirection(reversed) {
 // browsers turn it on for the focused element as soon as any key is pressed.
 const CONTROLS = 'input, select, textarea, button, summary';
 const NAVIGATION_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
-export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFollow, onEscape, onThrowMode, onShare }) {
+export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFollow, onEscape, onThrowMode, onShare, onReroll }) {
     let lastInput = 'pointer';
     let focusedByKeyboard = false;
     document.addEventListener('pointerdown', () => { lastInput = 'pointer'; }, true);
@@ -505,6 +515,8 @@ export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFo
             if (e.key === 'Escape') e.target.blur();
             return;
         }
+        // In a focused menu, letters jump to options (type-ahead): don't also act on them.
+        if (e.target.matches?.('select') && /^[a-z]$/i.test(e.key)) return;
         if (e.code === 'Space') {
             if (e.repeat) return;
             if (e.target.closest(CONTROLS) && focusedByKeyboard) return;
@@ -526,6 +538,8 @@ export function attachKeyboard({ onTogglePause, onReset, onStep, onReverse, onFo
             onThrowMode();
         } else if ((e.key === 'f' || e.key === 'F') && !e.repeat) {
             onFollow();
+        } else if ((e.key === 'n' || e.key === 'N') && !e.repeat) {
+            onReroll();
         } else if (e.key === 'Escape') {
             onEscape();
         }

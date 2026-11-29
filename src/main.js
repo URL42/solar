@@ -19,10 +19,11 @@ import { createSky } from './sky.js';
 import {
     attachCanvasControls, attachHudSelect, attachInspector, attachKeyboard, buildPlanetControls, elements,
     readDisplayOptions, readFrame, readGhost, readRelativistic, readSettings, readThrowKind, readTidal,
-    readTimeSpeed, setLensingSupported, setTimeSpeed, applyCustomSettings, applyDisplay, readShareDisplay, showNotice, showChaos, showDiagnostics, showFrameHint, showDirection, showFrame, showHud, showInspector, showPaused,
+    readTimeSpeed, setLensingSupported, setTimeSpeed, applyCustomSettings, applyDisplay, readShareDisplay, showNotice, showChaos, showDiagnostics, showFrameHint, showOutcome, showDirection, showFrame, showHud, showInspector, showPaused,
     showScenario, showThrowMode, showTime,
 } from './ui.js';
 import { ChaosLog, lyapunovFit } from './chaos.js';
+import { tripleOutcome } from './triple.js';
 
 const canvas = document.getElementById('simulation');
 const ctx = canvas.getContext('2d');
@@ -40,6 +41,10 @@ const state = {
     scenario: 'custom',
     frame: null,     // rotating frame: { a, b, omega, t0 } (the pair it turns with), or null
     ghost: null,     // sensitivity ghost: { bodies, history, particles, size, t0, log }, or null
+    seed: 1,         // random scenarios' seed (see triple.js); re-rolled by "New random triple"
+    outcome: null,   // how the random triple ended: tripleOutcome() plus { time, lightest, fromLink }, or null
+    edited: false,   // the run was changed by hand since its reset (dragged, edited, thrown into, deleted from)
+    fromLink: false, // the run was opened from a share link and hasn't been checked for an outcome yet
     hills: null,     // the Lagrange landscape last drawn ({ points, jacobi, forbidden } or { reason }), or null
     isPaused: false,
     dragging: null,  // body being dragged (while paused)
@@ -115,7 +120,7 @@ function reset(shared = null) {
         state.params = { ...SIM, relativistic: readRelativistic() };
         state.bodies = createBodies(readSettings(), state.params);
     } else {
-        const built = buildScenario(state.scenario, { ...SIM, relativistic: false });
+        const built = buildScenario(state.scenario, { ...SIM, relativistic: false }, state.seed);
         state.params = built.params;
         state.bodies = built.bodies;
         for (const p of built.particles) state.particles.add(p.x, p.y, p.vx, p.vy, p.color);
@@ -124,6 +129,9 @@ function reset(shared = null) {
     }
     computeAccelerations(state.bodies, state.params); // so arrows show before the first step
     debrisSeed = 0; // the same run sprays the same debris
+    state.outcome = null;
+    state.edited = false;
+    state.fromLink = Boolean(shared);
     clock.reset();
     if (shared) clock.time = shared.time;
     showDirection(false);
@@ -152,6 +160,7 @@ function snapshot() {
         p: state.isPaused,
     };
     if (s === 'custom') out.c = { ...readSettings(), relativistic: elements.relativistic.checked };
+    else if (SCENARIOS[s].random) out.r = state.seed;
     if (s === 'custom' || !SCENARIOS[s].particles) out.b = packBodies(state.bodies);
     else out.t = 0;
     return out;
@@ -194,6 +203,7 @@ function loadShareFromHash(atStartup = false) {
     applyDisplay(snap.d);
     if (snap.c) applyCustomSettings(snap.c, planetHandlers);
     state.scenario = snap.s;
+    if (snap.r !== undefined) state.seed = snap.r;
     showScenario(snap.s);
     state.selected = null;
     state.following = null;
@@ -215,6 +225,7 @@ function chooseScenario(id) {
     showScenario(id);
     if (id !== 'custom') {
         const s = SCENARIOS[id];
+        if (s.random) state.seed = randomSeed();
         showFrame(s.frame ?? 'inertial');
         if (s.tidal) elements.tidal.checked = true;
         if (s.potential) elements.overlayPotential.checked = true;
@@ -241,6 +252,61 @@ function customChanged() {
         showScenario('custom');
     }
     reset();
+}
+
+// --- Random triples ---
+
+const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
+
+// "New random triple": the same scenario with a new seed.
+function reroll() {
+    if (state.scenario === 'custom' || !SCENARIOS[state.scenario].random) return;
+    state.seed = randomSeed();
+    reset();
+}
+
+// The session's tally of finished triples, counted once per seed.
+const tally = { seeds: new Set(), lightest: 0 };
+
+// Watches a random triple for its break-up (see triple.js), and describes it. Runs
+// changed by hand aren't counted in the tally.
+function updateOutcome() {
+    if (state.scenario === 'custom' || !SCENARIOS[state.scenario].random) return;
+    // Run backwards to before the escape: it hasn't happened (yet).
+    if (state.outcome && clock.time < state.outcome.time) state.outcome = null;
+    // A link opened after the break-up: it happened before the link's moment, not at it.
+    const fromLink = state.fromLink;
+    state.fromLink = false;
+    if (!state.outcome) {
+        const o = tripleOutcome(state.bodies, state.params.G);
+        if (o) {
+            const lightest = o.pair.every((b) => o.escaper.mass < b.mass);
+            state.outcome = { ...o, lightest, fromLink, time: clock.time };
+            if (!state.edited && !tally.seeds.has(state.seed)) {
+                tally.seeds.add(state.seed);
+                if (lightest) tally.lightest++;
+            }
+        }
+    }
+    const runs = tally.seeds.size;
+    const count = (runs ? ` This session, the lightest star escaped in ${tally.lightest} of ${runs} triple${runs === 1 ? '' : 's'}.` : '')
+        + (state.edited ? ' (This run was changed by hand, so it isn\'t counted.)' : '');
+    const o = state.outcome;
+    if (!o) {
+        showOutcome(state.bodies.length === 3
+            ? `No escape yet: the three are still tangled.${count}`
+            : `Not three stars any more, so there's no break-up to watch.${count}`);
+        return;
+    }
+    const mass = (b) => b.mass.toLocaleString('en');
+    const [a, b] = o.pair;
+    // The time is when the escaper was clearly gone (10 binary sizes away), which can be
+    // a few seconds after the close pass that threw it out.
+    const when = `${o.fromLink ? 'had broken free by' : 'was clear of the other two after'} ${(o.time / SIM.stepsPerSecond).toFixed(1)} s at 1×`;
+    const e = o.eccentricity > 0.99 ? 'e > 0.99' : `e = ${o.eccentricity.toFixed(2)}`;
+    showOutcome(`${o.escaper.name} (mass ${mass(o.escaper)})${o.lightest ? ', the lightest,' : ''} ${when}, `
+        + `heading out at ${o.speed.toFixed(2)} px/step relative to them. `
+        + `${a.name} (${mass(a)}) and ${b.name} (${mass(b)}) remain a binary: a = ${o.semiMajor.toFixed(1)} px, ${e}.${count}`);
 }
 
 // --- Rotating frame ---
@@ -465,6 +531,7 @@ let throwCount = 0; // for cycling thrown bodies' colours
 function throwBody() {
     if (!state.aim) return; // cancelled (e.g. Escape) while aiming
     throwCount++;
+    state.edited = true;
     const body = state.aim.body;
     state.aim = null;
     if (state.frame) {
@@ -512,6 +579,7 @@ function toggleFollow() {
 function editSelected({ mass, speed, heading }) {
     const body = state.selected;
     if (!body) return;
+    state.edited = true;
     if (mass !== undefined && mass > 0) {
         body.mass = mass;
         body.radius = radiusFor(mass, body.isBlackHole, state.params);
@@ -531,6 +599,7 @@ function editSelected({ mass, speed, heading }) {
 function deleteSelected() {
     const body = state.selected;
     if (!body) return;
+    state.edited = true;
     state.bodies = state.bodies.filter((b) => b !== body);
     if (state.following === body) state.following = null;
     state.selected = null;
@@ -619,6 +688,7 @@ function animate(now) {
     if (frame++ % READOUTS_EVERY === 0) {
         updateReadouts();
         showFrameHint(frameHint(options));
+        updateOutcome();
     }
     requestAnimationFrame(animate);
 }
@@ -637,7 +707,7 @@ watchPixelRatio();
 attachCanvasControls(canvas, state, {
     onSelect: select,
     onBodyPicked: clearTrail,
-    onBodyDropped: () => { takeBaseline(); seedGhost(); },
+    onBodyDropped: () => { state.edited = true; takeBaseline(); seedGhost(); },
     onPan: () => {
         if (state.following) { state.following = null; updateReadouts(); }
     },
@@ -680,7 +750,9 @@ attachKeyboard({
     },
     onThrowMode: toggleThrowMode,
     onShare: copyShareLink,
+    onReroll: reroll,
 });
+elements.reroll.addEventListener('click', reroll);
 elements.share.addEventListener('click', copyShareLink);
 
 buildPlanetControls(planetHandlers);

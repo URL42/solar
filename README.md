@@ -60,6 +60,13 @@ The canvas fills the window, with panels floating over it:
       - Figure-eight.
       - Lagrange's equilateral triangle and Euler's collinear solution. Both are
         unstable, so you can watch them break up.
+      - Random triple: three stars of random mass (1,000–5,000) dropped at rest.
+        With no angular momentum they usually tangle for a while (about 1 in 6
+        end in one close pass within 1.5 s) until one is flung out and the other
+        two pair up; the panel names the escaper, its speed and the binary's orbit,
+        and keeps a session tally (runs changed by hand aren't counted). The lightest star usually goes (78 of the 96
+        breakups in seeds 1–100). **New random triple** (or `N`) re-rolls; share
+        links carry the seed.
       - Lagrange points: a sun, a planet of 1/500 of its mass, and two light bodies,
         one on a tadpole orbit round L4 and one on a horseshoe orbit, seen in the
         rotating frame with the Lagrange landscape on.
@@ -159,6 +166,7 @@ The canvas fills the window, with panels floating over it:
   - `T` throw mode
   - `L` copy a share link
   - `F` follow the selected body
+  - `N` new random triple (in the Random triple scenario)
   - `Esc` deselect
 
 Collisions flash and throw up a short fountain of debris particles. A body swallowed
@@ -212,6 +220,7 @@ restarts the simulation.
 - `src/predict.js`: predicted path for a body being thrown
 - `src/particles.js`: massless test particles, merge debris and tidal disruption
 - `src/scenarios.js`: the ready-made scenarios (Scenario menu)
+- `src/triple.js`: random triples and their break-up (escape detection)
 - `src/lagrange.js`: the restricted three-body problem (effective potential, Lagrange points, Jacobi constant)
 - `src/chaos.js`, `src/chaos-graph.js`: the chaos meter (ghost gap log, Lyapunov fit, graph)
 - `src/camera.js`: the world ↔ screen transform, including the rotating frame
