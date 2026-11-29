@@ -54,6 +54,27 @@ function equalThree(G, pos, vel) {
 // (p₁, p₂), (p₁, p₂), (−2p₁, −2p₂).
 const suvakov = (p1, p2) => (G) => equalThree(G, [[-1, 0], [1, 0], [0, 0]], [[p1, p2], [p1, p2], [-2 * p1, -2 * p2]]);
 
+// The Šuvakov & Dmitrašinović (2013) periodic orbits, from Table 1 of the paper
+// (arXiv:1303.0181): [id, name, p₁, p₂, period T (in units of √(L³/G·m)), extent].
+// Ids of the first three predate the others (kept so share links still work).
+// Every one is checked to close after one period (tests/scenarios.test.js). Left out:
+// Butterfly IV, Yarn and Yin-yang II (a, b). Their 5-digit initial conditions aren't
+// precise enough for such unstable orbits: they miss their start by 4–1700 (4%–17×
+// the scale) whatever the integrator accuracy.
+export const SUVAKOV_ORBITS = [
+    ['butterfly', 'Butterfly I', 0.30689, 0.12551, 6.2356, 130],
+    ['butterfly2', 'Butterfly II', 0.39295, 0.09758, 7.0039, 130],
+    ['bumblebee', 'Bumblebee', 0.18428, 0.58719, 63.5345, 140],
+    ['moth', 'Moth I', 0.46444, 0.39606, 14.8939, 150],
+    ['moth2', 'Moth II', 0.43917, 0.45297, 28.6703, 150],
+    ['butterfly3', 'Butterfly III', 0.40592, 0.23016, 13.8658, 130],
+    ['moth3', 'Moth III', 0.38344, 0.37736, 25.8406, 130],
+    ['goggles', 'Goggles', 0.08330, 0.12789, 10.4668, 140],
+    ['dragonfly', 'Dragonfly', 0.08058, 0.58884, 21.2710, 130],
+    ['yinYang', 'Yin-yang I', 0.51394, 0.30474, 17.3284, 170],
+    ['yinYang1b', 'Yin-yang I (b)', 0.28270, 0.32721, 10.9626, 130],
+];
+
 function lagrangeTriangle(G) {
     // Equilateral triangle of side s rotating rigidly: each body is s/√3 from the
     // centre, and the net pull (√3·G·m/s²) keeps it on a circle at ω = √(3Gm/s³).
@@ -277,6 +298,17 @@ function galaxyParticles(G, bodies, params) {
     return out;
 }
 
+// Time unit of the equal-mass scenarios, in steps: √(L³ / G·m).
+export const THREE_UNIT = (G = SIM.G) => Math.sqrt(THREE_SCALE ** 3 / (G * THREE_MASS));
+
+const PERIODIC = Object.fromEntries(SUVAKOV_ORBITS.map(([id, label, p1, p2, T, extent]) => [id, {
+    label, group: 'Periodic orbits', extent, params: EXACT, period: T,
+    caption: `${label}: a periodic orbit found by Šuvakov & Dmitrašinović (2013). It repeats every `
+        + `${((T * THREE_UNIT()) / SIM.stepsPerSecond).toFixed(1)} s at 1×, but it's unstable: `
+        + 'after a few periods it drifts and breaks up.',
+    bodies: suvakov(p1, p2),
+}]));
+
 // id → { label, group, caption, extent (world radius to fit on screen), params,
 //        bodies(G, params), particles?(G, bodies, params), frame?, follow?, tidal?,
 //        timeSpeed? (opening time speed; 1 if absent) }
@@ -298,26 +330,12 @@ export const SCENARIOS = {
         caption: 'Euler\'s 1767 collinear solution: the middle star sits still while the other two circle it. Also unstable: watch it fall apart.',
         bodies: eulerLine,
     },
-    butterfly: {
-        label: 'Butterfly', group: 'Three bodies', extent: 160, params: EXACT,
-        caption: 'A periodic orbit found by Šuvakov & Dmitrašinović (2013). It closes after each period, but it\'s unstable and drifts after a few.',
-        bodies: suvakov(0.30689, 0.12551),
-    },
-    moth: {
-        label: 'Moth', group: 'Three bodies', extent: 160, params: EXACT,
-        caption: 'Another Šuvakov–Dmitrašinović periodic orbit (2013).',
-        bodies: suvakov(0.46444, 0.39606),
-    },
-    yinYang: {
-        label: 'Yin-yang', group: 'Three bodies', extent: 160, params: EXACT,
-        caption: 'Šuvakov–Dmitrašinović\'s yin-yang orbit (2013).',
-        bodies: suvakov(0.51394, 0.30474),
-    },
     pythagorean: {
         label: 'Pythagorean', group: 'Three bodies', extent: 260, params: EXACT,
         caption: 'Burrau\'s problem: masses 3, 4 and 5 at rest on a 3-4-5 triangle. After ~13 s of chaos, 4 and 5 pair up and 3 is flung away. The ending is on a knife-edge: turn on the ghost to see.',
         bodies: pythagorean,
     },
+    ...PERIODIC,
     solarSystem: {
         label: 'Inner Solar System', group: 'Systems', extent: 250,
         caption: 'Mercury to Mars at their true relative distances and eccentricities. Periods are to scale: a year takes about 4 s at 1×.',
