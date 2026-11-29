@@ -5,6 +5,7 @@ import { screenToWorld } from './camera.js';
 import { SCENARIOS } from './scenarios.js';
 import { drawnRadius } from './render.js';
 import { bodyColor } from './star-render.js';
+import { chaosText, drawChaosGraph } from './chaos-graph.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -18,6 +19,9 @@ export const elements = {
     ghost: $('ghost'),
     scenario: $('scenario'),
     scenarioCaption: $('scenarioCaption'),
+    chaos: $('chaos'),
+    chaosGraph: $('chaosGraph'),
+    chaosText: $('chaosText'),
     share: $('share'),
     notice: $('notice'),
     customScene: $('customScene'),
@@ -432,6 +436,15 @@ export function showDiagnostics(d) {
         + row('Substeps', d.substeps)
         + row('Particles', fmt(d.particles))
         + (d.ghost === null ? '' : row('Ghost Δ', d.ghost < 0.01 ? d.ghost.toExponential(1) : fmt(d.ghost, 2)));
+}
+
+// The chaos meter (log: a ChaosLog, or null when the ghost is off; fit: lyapunovFit).
+export function showChaos(log, fit) {
+    elements.chaos.hidden = !log;
+    if (!log) return;
+    drawChaosGraph(elements.chaosGraph, log, fit);
+    const text = chaosText(fit);
+    if (elements.chaosText.textContent !== text) elements.chaosText.textContent = text;
 }
 
 // --- Transport and keyboard ---

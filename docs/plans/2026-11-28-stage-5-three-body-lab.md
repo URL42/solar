@@ -90,6 +90,27 @@ C = ½|v_rot|² + Φ_eff is conserved, so it can never enter where Φ_eff > C.
   synthetic cases for bound triples (no false escape) and a fly-by; same seed → same
   bodies.
 
+## Implementation notes
+
+- **5c:** the closure test ends on a fractional step (a period isn't a whole number of
+  steps); measured misses 0.01–0.32 (scale 100), bound tightened to 1. Dropped
+  Butterfly IV, Yarn, Yin-yang II (a, b): misses of 4–1700 that don't change with
+  integrator accuracy (η 0.003 vs 0.001), so the 5-digit published values are too
+  coarse for those unstable orbits. Li–Liao: no exact source in hand, left out.
+- **5b:** changes to the fit as planned. (1) λ is the average growth rate across the
+  window, ln(r_end/r_start)/(t_end − t_start), not the least-squares slope: the
+  Pythagorean gap grows in bursts at close encounters, and the slope through a burst
+  depended on the time speed (1.5 s at 1×, 1.1 s at 10×; review finding). The end-to-end
+  rate gives 0.54–0.58 s at either. The least-squares fits are kept to choose
+  exponential vs power law (their residuals are the "fit quality"; no R² is shown).
+  (2) "Regular" is decided by a power-law fit over the whole run once it's 20× longer
+  than the 0.5 s transient, and only if a power law fits better than an exponential:
+  regular orbits grow too slowly (~1 decade a minute) to cross the window. (3) A
+  "saturated" verdict for copies that fully parted without a clean exponential phase,
+  and a closed chaotic verdict is kept (no flip-flopping). Measured (1×): Pythagorean
+  0.54 s, Lagrange 0.88 s, Goggles 1.9 s, Butterfly I ~7 s (regular for its first ~35 s);
+  figure-eight, Moth I and the Solar System regular (t^1.0). 2 significant figures shown.
+
 ## Not in scope
 
 Video export; Li–Liao orbits unless sourced exactly; unequal-mass periodic orbits; 3D.

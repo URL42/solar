@@ -19,9 +19,10 @@ import { createSky } from './sky.js';
 import {
     attachCanvasControls, attachHudSelect, attachInspector, attachKeyboard, buildPlanetControls, elements,
     readDisplayOptions, readFrame, readGhost, readRelativistic, readSettings, readThrowKind, readTidal,
-    readTimeSpeed, setLensingSupported, setTimeSpeed, applyCustomSettings, applyDisplay, readShareDisplay, showNotice, showDiagnostics, showDirection, showFrame, showHud, showInspector, showPaused,
+    readTimeSpeed, setLensingSupported, setTimeSpeed, applyCustomSettings, applyDisplay, readShareDisplay, showNotice, showChaos, showDiagnostics, showDirection, showFrame, showHud, showInspector, showPaused,
     showScenario, showThrowMode, showTime,
 } from './ui.js';
+import { ChaosLog, lyapunovFit } from './chaos.js';
 
 const canvas = document.getElementById('simulation');
 const ctx = canvas.getContext('2d');
@@ -287,7 +288,9 @@ function seedGhost() {
     bodies[0].position = bodies[0].position.add(new Vector(size * 1e-6, 0));
     computeAccelerations(bodies, state.params);
     const scratch = new Particles(); // only so tidal disruption happens in the ghost too
-    state.ghost = { bodies, history: [], particles: scratch };
+    // size and t0 scale the chaos meter's samples: the gap over the system's size,
+    // against the time since seeding.
+    state.ghost = { bodies, history: [], particles: scratch, size, t0: clock.time, log: new ChaosLog() };
 }
 
 function stepGhost(params) {
@@ -312,6 +315,16 @@ function ghostSeparation() {
         if (b) worst = Math.max(worst, b.position.subtract(g.position).magnitude);
     }
     return worst;
+}
+
+// Adds this frame's gap to the chaos meter. Running backwards drops the samples from
+// after the current time.
+function recordChaos() {
+    const g = state.ghost;
+    if (!g) return;
+    const elapsed = clock.time - g.t0;
+    g.log.trim(elapsed);
+    if (elapsed > 0) g.log.add(elapsed, ghostSeparation() / g.size); // not before the seeding
 }
 
 // --- Time controls ---
@@ -520,6 +533,7 @@ function updateReadouts() {
         particles: state.particles.count,
         ghost: ghostSeparation(),
     });
+    showChaos(state.ghost?.log ?? null, state.ghost ? lyapunovFit(state.ghost.log) : null);
 }
 
 let lastTime = null;
@@ -544,6 +558,7 @@ function animate(now) {
         // clock.time already includes this frame's steps; each is recorded at its own time.
         runSteps(clock.advance(elapsed));
     }
+    recordChaos();
     updateFrame();
     if (state.aim) predictAim();
     // Not while dragging: the drag places the body under the pointer using the camera,

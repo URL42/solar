@@ -90,6 +90,12 @@ The canvas fills the window, with panels floating over it:
     - **Sensitivity ghost:** runs a faint copy of the system with one body nudged
       by a millionth of the system's size. In a chaotic system (try Pythagorean)
       the copies soon part. Physics shows how far apart they are (Ghost Δ).
+      - **Chaos meter:** with the ghost on, a graph under the switch plots the gap
+        (as a fraction of the system's size) on a log scale. Exponential growth is a
+        straight line, and its slope gives the **Lyapunov time**: the time over which
+        errors grow e-fold. The Pythagorean problem measures about 0.5 s,
+        Lagrange's triangle about 0.9 s. Regular systems (the figure-eight, the
+        Solar System) grow only like a power of time, and the meter says so.
     - **Tidal disruption** (on by default): a planet that passes inside the Roche
       limit of a body at least 10× heavier is torn into a stream of particles. The
       Roche limit is `2.44 · R · (M/m)^(1/3)`.
