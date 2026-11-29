@@ -19,7 +19,7 @@ import { createSky } from './sky.js';
 import {
     attachCanvasControls, attachHudSelect, attachInspector, attachKeyboard, buildPlanetControls, elements,
     readDisplayOptions, readFrame, readGhost, readRelativistic, readSettings, readThrowKind, readTidal,
-    readTimeSpeed, setLensingSupported, setTimeSpeed, applyCustomSettings, applyDisplay, readShareDisplay, showNotice, showChaos, showDiagnostics, showDirection, showFrame, showHud, showInspector, showPaused,
+    readTimeSpeed, setLensingSupported, setTimeSpeed, applyCustomSettings, applyDisplay, readShareDisplay, showNotice, showChaos, showDiagnostics, showFrameHint, showDirection, showFrame, showHud, showInspector, showPaused,
     showScenario, showThrowMode, showTime,
 } from './ui.js';
 import { ChaosLog, lyapunovFit } from './chaos.js';
@@ -39,7 +39,8 @@ const state = {
     camera: { x: 0, y: 0, zoom: 1, angle: 0, pivot: { x: 0, y: 0 } },
     scenario: 'custom',
     frame: null,     // rotating frame: { a, b, omega, t0 } (the pair it turns with), or null
-    ghost: null,     // sensitivity ghost: { bodies, history, particles }, or null
+    ghost: null,     // sensitivity ghost: { bodies, history, particles, size, t0, log }, or null
+    hills: null,     // the Lagrange landscape last drawn ({ points, jacobi, forbidden } or { reason }), or null
     isPaused: false,
     dragging: null,  // body being dragged (while paused)
     selected: null,  // body shown in the inspector
@@ -216,8 +217,10 @@ function chooseScenario(id) {
         const s = SCENARIOS[id];
         showFrame(s.frame ?? 'inertial');
         if (s.tidal) elements.tidal.checked = true;
+        if (s.potential) elements.overlayPotential.checked = true;
         setTimeSpeed(s.timeSpeed ?? 1);
-        state.selected = null;
+        // reset() picks bodies back up by name.
+        state.selected = s.select ? { name: s.select } : null;
         state.following = null;
         state.camera.zoom = Math.min(view.width, view.height) / (2 * s.extent);
     } else {
@@ -273,7 +276,39 @@ function updateFrame() {
     state.camera.angle = f.omega * (clock.time - f.t0);
 }
 
-const frameInfo = () => (state.frame ? { omega: state.frame.omega, pivot: state.camera.pivot, time: clock.time } : null);
+const frameInfo = () => (state.frame
+    ? { omega: state.frame.omega, pivot: state.camera.pivot, time: clock.time, pair: [state.frame.a, state.frame.b] }
+    : null);
+
+// The note under the Frame control: what the Potential overlay shows in the rotating
+// frame (the Lagrange landscape, see overlays.js), and its limits.
+function frameHint(options) {
+    const f = state.frame;
+    if (!f) return null;
+    if (!options.overlays.potential) return 'Turn on the Potential overlay to see the Lagrange points.';
+    const pair = `${f.a.name ?? 'the heaviest body'} and ${f.b.name ?? 'the next'}`;
+    if (state.hills?.reason === 'heavy') {
+        return `The other bodies are too heavy for the Lagrange picture (it needs them under 1% of the mass of ${pair}), so this is the ordinary potential.`;
+    }
+    if (!state.hills?.points) {
+        return `${pair} aren't orbiting each other in a way that has Lagrange points (not turning, or the lighter is smaller than the softening length), so this is the ordinary potential.`;
+    }
+    let text = `The effective potential of ${pair}: gravity plus the frame's spin. L1–L5 are its balance points; the hills round L4 and L5 are where Trojans gather.`;
+    const s = state.selected;
+    if (s && s !== f.a && s !== f.b) {
+        text += state.hills.forbidden
+            ? ` Hatched: where ${s.name} can never go (its Jacobi constant forbids it).`
+            : ` ${s.name} has enough energy to go anywhere.`;
+    } else {
+        text += ' Select a light body to see where it can never go.';
+    }
+    // Exact only for a circular pair: compare its angular speed now with the frame's.
+    const rx = f.b.position.x - f.a.position.x;
+    const ry = f.b.position.y - f.a.position.y;
+    const omegaNow = (rx * (f.b.velocity.y - f.a.velocity.y) - ry * (f.b.velocity.x - f.a.velocity.x)) / (rx * rx + ry * ry);
+    if (Math.abs(omegaNow / f.omega - 1) > 0.05) text += ' Their orbit isn\'t circular, so the landscape shifts as they move: approximate.';
+    return text;
+}
 
 // --- Sensitivity ghost ---
 
@@ -569,7 +604,7 @@ function animate(now) {
     const skyBelow = Boolean(sky?.usable() && options.starfield && options.lensing);
     if (skyBelow) sky.draw(state.bodies, state.camera, view);
     skyCanvas.style.visibility = skyBelow ? 'visible' : 'hidden';
-    drawFrame(ctx, {
+    state.hills = drawFrame(ctx, {
         bodies: state.bodies,
         particles: state.particles,
         camera: state.camera,
@@ -580,8 +615,11 @@ function animate(now) {
         aim: state.aim,
         frame: frameInfo(),
         ghost: state.ghost?.bodies ?? null,
-    }, options, view);
-    if (frame++ % READOUTS_EVERY === 0) updateReadouts();
+    }, options, view).hills;
+    if (frame++ % READOUTS_EVERY === 0) {
+        updateReadouts();
+        showFrameHint(frameHint(options));
+    }
     requestAnimationFrame(animate);
 }
 

@@ -108,6 +108,33 @@ function pythagorean() {
         body(m * mu, x * L, -y * L, 0, 0, name, { isStar: true })); // y flipped: screen y points down
 }
 
+// The restricted three-body problem: a sun, a planet of 1/500 of its mass, and two
+// light bodies on circular orbits (in the inertial frame) that the planet perturbs. One
+// starts 30° beyond L4 and librates round it on a tadpole orbit (39°–90° ahead of the
+// planet); the other starts opposite the planet, 2% inside its orbit, and drifts ahead
+// until the planet turns it back outward, then drifts back round to turn again behind
+// it: a horseshoe orbit, never passing the planet (turns ~15°–21° from it). Values found
+// by simulation (see docs/plans, 5a notes).
+const LAGRANGE_PLANET = 10;
+const LAGRANGE_A = 200;
+
+function lagrangeSystem(G) {
+    const m = LAGRANGE_PLANET;
+    const mu = m / (SUN + m);
+    const vRel = circular(G, SUN + m, LAGRANGE_A);
+    const light = (r, deg, name, color) => {
+        const th = (deg * Math.PI) / 180;
+        const v = circular(G, SUN + m, r);
+        return body(0.01, r * Math.cos(th), r * Math.sin(th), -v * Math.sin(th), v * Math.cos(th), name, { color });
+    };
+    return [
+        body(SUN, -LAGRANGE_A * mu, 0, 0, -vRel * mu, 'Sun', { isStar: true }),
+        body(m, LAGRANGE_A * (1 - mu), 0, 0, vRel * (1 - mu), 'Planet', { color: '#7fb0e0' }),
+        light(LAGRANGE_A, 90, 'Tadpole', '#8fe3a0'),
+        light(LAGRANGE_A * 0.98, 180, 'Horseshoe', '#f2c97d'),
+    ];
+}
+
 // --- Systems ---
 
 const SUN = 5000;
@@ -311,7 +338,8 @@ const PERIODIC = Object.fromEntries(SUVAKOV_ORBITS.map(([id, label, p1, p2, T, e
 
 // id → { label, group, caption, extent (world radius to fit on screen), params,
 //        bodies(G, params), particles?(G, bodies, params), frame?, follow?, tidal?,
-//        timeSpeed? (opening time speed; 1 if absent) }
+//        timeSpeed? (opening time speed; 1 if absent), potential? (turns the Potential
+//        overlay on), select? (name of the body to select) }
 export const SCENARIOS = {
     figureEight: {
         label: 'Figure-eight', group: 'Three bodies', extent: 140, params: EXACT,
@@ -329,6 +357,12 @@ export const SCENARIOS = {
         label: 'Euler line', group: 'Three bodies', extent: 160, params: EXACT,
         caption: 'Euler\'s 1767 collinear solution: the middle star sits still while the other two circle it. Also unstable: watch it fall apart.',
         bodies: eulerLine,
+    },
+    lagrangePoints: {
+        label: 'Lagrange points', group: 'Three bodies', extent: 240, frame: 'rotating', potential: true,
+        select: 'Tadpole', timeSpeed: 4,
+        caption: 'The restricted three-body problem, seen turning with the planet: the hills of the effective potential, its five balance points, and two light bodies. Tadpole circles L4; Horseshoe swings from one side of the planet to the other. The hatching is where the selected body can never go: select Horseshoe to compare.',
+        bodies: lagrangeSystem,
     },
     pythagorean: {
         label: 'Pythagorean', group: 'Three bodies', extent: 260, params: EXACT,

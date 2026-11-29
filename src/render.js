@@ -2,7 +2,7 @@
 import { SHADOW, drawBlackHole } from './blackhole-render.js';
 import { bodyColor, drawStar } from './star-render.js';
 import { drawEffects } from './effects.js';
-import { drawArrows, drawPotential, drawSpacetimeGrid } from './overlays.js';
+import { drawArrows, drawEffectivePotential, drawPotential, drawSpacetimeGrid } from './overlays.js';
 import { drawStarfield } from './starfield.js';
 import { drawTrails } from './trails.js';
 import { applyCamera, framePoint, visibleBounds } from './camera.js';
@@ -177,10 +177,12 @@ function drawGhost(ctx, ghost, options, time, frame, zoom) {
 //   selected: the body to ring, or null.
 //   particles: the Particles store (particles.js), or null.
 //   params: the run's simulation parameters (relativistic mode, softening).
-//   frame: the rotating frame ({ omega, pivot, time }), or null.
+//   frame: the rotating frame ({ omega, pivot, time, pair: [a, b] }), or null.
 //   ghost: the sensitivity ghost's bodies, or null.
 //   aim: the throw being aimed ({ body, points, end }), or null.
 // view: { width, height, dpr }; width/height in CSS pixels.
+// Returns { hills }: what drawEffectivePotential returned (the Potential overlay in the
+// rotating frame; { reason } if it fell back to the ordinary potential), or null.
 export function drawFrame(ctx, scene, options, view) {
     const { bodies, particles, camera, time, params, skyBelow, selected, aim, frame, ghost } = scene;
     const relativistic = params.relativistic;
@@ -194,7 +196,11 @@ export function drawFrame(ctx, scene, options, view) {
         if (options.starfield) drawStarfield(ctx, camera, view);
     }
     const overlays = options.overlays;
-    drawPotential(ctx, bodies, camera, view, params, { heatmap: overlays.potential, contours: overlays.potential });
+    // In the rotating frame the Potential overlay shows the pair's effective potential
+    // (the Lagrange landscape), unless the other bodies are too heavy for it.
+    const hills = overlays.potential && frame && bodies.length
+        ? drawEffectivePotential(ctx, bodies, camera, view, params, frame, selected) : null;
+    if (!hills?.points) drawPotential(ctx, bodies, camera, view, params, { heatmap: overlays.potential, contours: overlays.potential });
 
     ctx.save();
     applyCamera(ctx, camera);
@@ -213,4 +219,5 @@ export function drawFrame(ctx, scene, options, view) {
     if (selected) drawSelection(ctx, selected, camera.zoom);
     if (aim) drawAim(ctx, aim, camera.zoom, frame);
     ctx.restore();
+    return { hills };
 }

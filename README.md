@@ -60,6 +60,9 @@ The canvas fills the window, with panels floating over it:
       - Figure-eight.
       - Lagrange's equilateral triangle and Euler's collinear solution. Both are
         unstable, so you can watch them break up.
+      - Lagrange points: a sun, a planet of 1/500 of its mass, and two light bodies,
+        one on a tadpole orbit round L4 and one on a horseshoe orbit, seen in the
+        rotating frame with the Lagrange landscape on.
       - The Pythagorean problem. It reaches the textbook ending: masses 4 and 5
         pair up and mass 3 is ejected.
     - **Periodic orbits:** eleven from Šuvakov & Dmitrašinović (2013): Butterfly
@@ -124,6 +127,13 @@ The canvas fills the window, with panels floating over it:
       - **Potential:** a heatmap of the gravitational potential, using the same
         formula as the physics (including relativistic mode). Contour lines mark
         equal potential; each pair of lines is twice as deep as the last.
+        - **In the rotating frame** it shows the **Lagrange landscape** instead: the
+          effective potential of the two heaviest bodies (gravity plus the frame's
+          spin). The hills round L4 and L5 glow brightest, and L1–L5 are marked.
+          Select a light body to hatch the region its Jacobi constant forbids it to
+          enter. This is the restricted three-body picture, so it's shown only while
+          everything else weighs under 1% of the pair; it's exact only for a
+          circular pair, and a note under Frame says so when it isn't.
       - **Spacetime grid:** the "rubber sheet" picture. It's a visual metaphor, not a
         measurement.
 - **Canvas:** works with mouse or touch.
@@ -202,6 +212,8 @@ restarts the simulation.
 - `src/predict.js`: predicted path for a body being thrown
 - `src/particles.js`: massless test particles, merge debris and tidal disruption
 - `src/scenarios.js`: the ready-made scenarios (Scenario menu)
+- `src/lagrange.js`: the restricted three-body problem (effective potential, Lagrange points, Jacobi constant)
+- `src/chaos.js`, `src/chaos-graph.js`: the chaos meter (ghost gap log, Lyapunov fit, graph)
 - `src/camera.js`: the world ↔ screen transform, including the rotating frame
 - `src/share.js`: share links (encode, and validated decode)
 - `src/render.js`: frame drawing (background, trails, bodies)

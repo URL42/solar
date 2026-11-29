@@ -110,6 +110,20 @@ C = ½|v_rot|² + Φ_eff is conserved, so it can never enter where Φ_eff > C.
   and a closed chaotic verdict is kept (no flip-flopping). Measured (1×): Pythagorean
   0.54 s, Lagrange 0.88 s, Goggles 1.9 s, Butterfly I ~7 s (regular for its first ~35 s);
   figure-eight, Moth I and the Solar System regular (t^1.0). 2 significant figures shown.
+- **5a:** the plan's "Horseshoe orbit" scenario became **Lagrange points** (Three
+  bodies group), because the Trojans are particles and can't be selected: a 5000 sun,
+  a planet of 10 (μ ≈ 0.002) at 200, and two 0.01 bodies on circular orbits. Found by
+  simulation: with μ = 0.01 a body 1–4% inside the orbit passes the planet or is
+  flung out; with μ = 0.002, 2% inside gives a horseshoe turning 15°–21° from the
+  planet (cycle ~6000 steps, so the scenario opens at 4×), and starting 90° ahead a
+  tadpole librating 39°–90°. The landscape's colour runs from Φ_eff(L1) (dim) to the
+  hilltops (bright); contours at the L1–L3 levels are brighter. The forbidden region
+  is hatched by compositing a hatch pattern into a smoothed cell mask; it costs
+  nothing measurable (60 fps at DPR 2). The landscape is shown only while all other
+  bodies weigh < 1% of the pair (otherwise the ordinary potential, with a note), and a
+  note flags a non-circular pair (|Ω_now/Ω − 1| > 5%). Tadpoles aren't confined by
+  their Jacobi constant (only the hilltops are forbidden to them), horseshoes are
+  (the whole banana) — visible when switching selection.
 
 ## Not in scope
 
