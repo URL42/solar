@@ -19,6 +19,7 @@ export const elements = {
     ghost: $('ghost'),
     scenario: $('scenario'),
     scenarioCaption: $('scenarioCaption'),
+    frameHint: $('frameHint'),
     chaos: $('chaos'),
     chaosGraph: $('chaosGraph'),
     chaosText: $('chaosText'),
@@ -199,6 +200,12 @@ export function readFrame() {
 
 export function showFrame(mode) {
     elements.frame.querySelector(`input[value="${mode}"]`).checked = true;
+}
+
+// The note under the Frame control (plain text), or null to hide it.
+export function showFrameHint(text) {
+    elements.frameHint.hidden = !text;
+    if (text && elements.frameHint.textContent !== text) elements.frameHint.textContent = text;
 }
 
 // --- Share links: reading and applying settings ---
