@@ -477,6 +477,21 @@ details[open] > summary::after {
     font-size: 12px;
 }
 
+/* Chaos meter: the ghost's gap on a log scale (see chaos-graph.js) */
+.chaos {
+    margin: 6px 0 4px;
+}
+
+.chaos canvas {
+    display: block;
+    width: 100%;
+    height: 96px;
+}
+
+.chaos .hint {
+    margin-top: 6px;
+}
+
 /* Share link button and the notice that confirms it */
 .share-button {
     margin-top: 10px;

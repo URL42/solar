@@ -112,11 +112,15 @@
                     <span class="track" aria-hidden="true"></span>
                     <span>Tidal disruption</span>
                 </label>
-                <label class="switch" title="Runs a copy of the system with one body nudged by a millionth of the system's size, drawn faint. In a chaotic system the two copies soon part; Physics shows how far apart they are.">
+                <label class="switch" title="Runs a copy of the system with one body nudged by a millionth of the system's size, drawn faint. In a chaotic system the two copies soon part: the graph shows how fast, and Physics how far.">
                     <input type="checkbox" id="ghost" role="switch">
                     <span class="track" aria-hidden="true"></span>
                     <span>Sensitivity ghost</span>
                 </label>
+                <div id="chaos" class="chaos" hidden>
+                    <canvas id="chaosGraph" role="img" aria-label="How far the ghost is from the real system over time, on a log scale"></canvas>
+                    <p id="chaosText" class="hint"></p>
+                </div>
 
             </details>
 
