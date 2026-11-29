@@ -6,6 +6,7 @@
 import { SIM } from './config.js';
 import { Body, Vector, centreOfMass } from './physics.js';
 import { rng } from './particles.js';
+import { randomTriple } from './triple.js';
 
 // Settings for the exact three-body scenarios (see docs/plans, 4d notes): with these,
 // the figure-eight, butterfly, moth and yin-yang close to < 1% of their size after
@@ -339,7 +340,8 @@ const PERIODIC = Object.fromEntries(SUVAKOV_ORBITS.map(([id, label, p1, p2, T, e
 // id → { label, group, caption, extent (world radius to fit on screen), params,
 //        bodies(G, params), particles?(G, bodies, params), frame?, follow?, tidal?,
 //        timeSpeed? (opening time speed; 1 if absent), potential? (turns the Potential
-//        overlay on), select? (name of the body to select) }
+//        overlay on), select? (name of the body to select), random? (bodies depend on a
+//        seed: the "New random triple" button re-rolls it) }
 export const SCENARIOS = {
     figureEight: {
         label: 'Figure-eight', group: 'Three bodies', extent: 140, params: EXACT,
@@ -363,6 +365,11 @@ export const SCENARIOS = {
         select: 'Tadpole', timeSpeed: 4,
         caption: 'The restricted three-body problem, seen turning with the planet: the hills of the effective potential, its five balance points, and two light bodies. Tadpole circles L4; Horseshoe swings from one side of the planet to the other. The hatching is where the selected body can never go: select Horseshoe to compare.',
         bodies: lagrangeSystem,
+    },
+    randomTriple: {
+        label: 'Random triple', group: 'Three bodies', extent: 300, params: EXACT, random: true,
+        caption: 'Three stars of random mass dropped at rest. With no spin to hold them apart, they usually tangle for a while until one is flung out for good and the other two pair up (about 1 in 6 end in a single close pass within a second or two). Which one goes is down to chance, but not evenly: re-roll a few times and keep count.',
+        bodies: (G, params, seed) => randomTriple(seed),
     },
     pythagorean: {
         label: 'Pythagorean', group: 'Three bodies', extent: 260, params: EXACT,
@@ -408,10 +415,11 @@ export const SCENARIOS = {
 };
 
 // Builds a scenario: { bodies, particles: [{ x, y, vx, vy, color }], params }.
-export function buildScenario(id, baseParams = SIM) {
+// seed: for random scenarios (an integer); others ignore it.
+export function buildScenario(id, baseParams = SIM, seed = 1) {
     const s = SCENARIOS[id];
     const params = { ...baseParams, ...(s.params ?? {}) };
-    const bodies = s.bodies(params.G, params);
+    const bodies = s.bodies(params.G, params, seed);
     toComFrame(bodies);
     const particles = s.particles ? s.particles(params.G, bodies, params) : [];
     return { bodies, particles, params };

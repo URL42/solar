@@ -68,6 +68,10 @@ test('malformed or hostile links are rejected with an Error, never a crash', () 
         encodeShare({ ...good, b: [['A', 1, 0, 0, 1e6, 0, '#fff', 0]] }),
         encodeShare({ ...good, b: [['A', 1, 0, 0, 0, 0, '#fff', 4, 1.5]] }),
         encodeShare({ ...good, cam: [0, 0, 1e4] }),
+        encodeShare({ ...good, r: 1.5 }),
+        encodeShare({ ...good, r: -1 }),
+        encodeShare({ ...good, r: 2 ** 31 + 1 }),
+        encodeShare({ ...good, r: 'seed' }),
         // custom settings must be values the controls can hold
         encodeShare({ ...good, c: { ...settings, planets: [{ ...settings.planets[0], color: 'red' }] } }),
         encodeShare({ ...good, c: { ...settings, planets: [{ ...settings.planets[0], mass: 37.5 }] } }),
@@ -78,4 +82,14 @@ test('malformed or hostile links are rejected with an Error, never a crash', () 
     for (const link of bad) {
         assert.throws(() => decodeShare(link), Error, link.slice(0, 40));
     }
+});
+
+test('a random triple\'s seed round-trips; links without one still open', () => {
+    const built = buildScenario('randomTriple', SIM, 12345);
+    const snap = { s: 'randomTriple', r: 12345, t: 3, d: display, cam: [0, 0, 1], f: null, p: true, b: packBodies(built.bodies) };
+    const back = decodeShare(encodeShare(snap));
+    assert.equal(back.r, 12345);
+    assert.equal(back.b.length, 3);
+    const { r, ...old } = snap;
+    assert.equal(decodeShare(encodeShare(old)).r, undefined);
 });
