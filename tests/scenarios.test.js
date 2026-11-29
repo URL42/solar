@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { SIM } from '../src/config.js';
 import { Body, Vector, step, totalEnergy, totalMomentum } from '../src/physics.js';
 import { Particles } from '../src/particles.js';
-import { SCENARIOS, buildScenario } from '../src/scenarios.js';
+import { SCENARIOS, SUVAKOV_ORBITS, THREE_UNIT, buildScenario } from '../src/scenarios.js';
 import { framePoint, screenToWorld, visibleBounds, worldToScreen } from '../src/camera.js';
 
 const run = (built, steps, particles = null) => {
@@ -51,16 +51,19 @@ test('Solar System periods follow Kepler\'s law to within 1%', () => {
 });
 
 test('the published three-body orbits close after one period', () => {
-    // Periods in units of √(L³ / G·m) (L = 100, m = 2000), from the papers.
-    const periods = { figureEight: 6.32591398, butterfly: 6.2356, moth: 14.8939, yinYang: 17.3284 };
-    const unit = Math.sqrt(100 ** 3 / (SIM.G * 2000));
+    // Periods in units of √(L³ / G·m) (L = 100, m = 2000), from the papers. The run
+    // ends with a fractional step, as a period isn't a whole number of steps.
+    const periods = { figureEight: 6.32591398, ...Object.fromEntries(SUVAKOV_ORBITS.map((o) => [o[0], o[4]])) };
+    const unit = THREE_UNIT();
     for (const [id, T] of Object.entries(periods)) {
         const built = buildScenario(id, SIM);
         const start = built.bodies.map((b) => [b.position.x, b.position.y]);
-        const bodies = run(built, Math.round(T * unit));
+        const total = T * unit;
+        let bodies = run(built, Math.floor(total));
+        bodies = step(bodies, { ...built.params, dt: total - Math.floor(total) }).bodies;
         const miss = Math.max(...bodies.map((b, i) => Math.hypot(b.position.x - start[i][0], b.position.y - start[i][1])));
-        // Measured 0.07–0.34 (the period isn't a whole number of steps); 1.5 is 1.5% of the scale.
-        assert.ok(miss < 1.5, `${id} misses its start by ${miss.toFixed(2)}`);
+        // Measured 0.01–0.32; 1 is 1% of the scale.
+        assert.ok(miss < 1, `${id} misses its start by ${miss.toFixed(2)}`);
     }
 });
 

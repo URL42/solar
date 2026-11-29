@@ -60,13 +60,16 @@ The canvas fills the window, with panels floating over it:
       - Figure-eight.
       - Lagrange's equilateral triangle and Euler's collinear solution. Both are
         unstable, so you can watch them break up.
-      - Three periodic orbits from Šuvakov & Dmitrašinović (2013): butterfly, moth
-        and yin-yang.
       - The Pythagorean problem. It reaches the textbook ending: masses 4 and 5
         pair up and mass 3 is ejected.
+    - **Periodic orbits:** eleven from Šuvakov & Dmitrašinović (2013): Butterfly
+      I–III, Moth I–III, Bumblebee, Goggles, Dragonfly and Yin-yang I (a, b).
+      Butterfly IV, Yarn and Yin-yang II are left out: their published starting
+      values (5 digits) aren't precise enough for such unstable orbits.
 
-      These use point masses (no merging), tiny softening and adaptive substeps.
-      Each periodic orbit closes to within 1% of its size after one period.
+      The three-body scenarios use point masses (no merging), tiny softening and
+      adaptive substeps. Each periodic orbit closes to within 1% of its size after
+      one period.
     - **Systems:**
       - The inner Solar System, at true relative distances and eccentricities,
         with periods to scale.
